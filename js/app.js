@@ -2235,59 +2235,7 @@ const MedUI = {
 };
 window.MedUI = MedUI;
 
-// --- ROBUSTE HILFSFUNKTIONEN FÜR GELÖSCHTE ORDNER & FÄLLE ---
-function markFolderAsDeleted(folderName) {
-    try {
-        const deleted = JSON.parse(localStorage.getItem('medcheck_deleted_folders') || '[]');
-        if (!deleted.includes(folderName)) {
-            deleted.push(folderName);
-            localStorage.setItem('medcheck_deleted_folders', JSON.stringify(deleted));
-        }
-    } catch (e) {
-        console.warn("Konnte Ordner nicht als gelöscht markieren:", e);
-    }
-}
 
-function unmarkFolderAsDeleted(folderName) {
-    try {
-        const deleted = JSON.parse(localStorage.getItem('medcheck_deleted_folders') || '[]');
-        const updated = deleted.filter(f => f !== folderName);
-        localStorage.setItem('medcheck_deleted_folders', JSON.stringify(updated));
-    } catch (e) {
-        console.warn("Konnte gelöschten Status nicht aufheben:", e);
-    }
-}
-
-function getDeletedFoldersSet() {
-    try {
-        return new Set(JSON.parse(localStorage.getItem('medcheck_deleted_folders') || '[]'));
-    } catch (e) {
-        return new Set();
-    }
-}
-window.getDeletedFoldersSet = getDeletedFoldersSet;
-
-function getHiddenCloudCaseIds() {
-    try {
-        return JSON.parse(localStorage.getItem('medcheck_hidden_cloud_cases') || '[]');
-    } catch (_e) {
-        return [];
-    }
-}
-window.getHiddenCloudCaseIds = getHiddenCloudCaseIds;
-
-function addHiddenCloudCaseId(caseId) {
-    if (!caseId) return;
-    try {
-        const list = getHiddenCloudCaseIds();
-        if (!list.includes(caseId)) {
-            list.push(caseId);
-            localStorage.setItem('medcheck_hidden_cloud_cases', JSON.stringify(list));
-        }
-    } catch (e) {
-        console.warn("Konnte versteckte Fall-ID nicht speichern:", e);
-    }
-}
 window.addHiddenCloudCaseId = addHiddenCloudCaseId;
 
 function createCustomSuperFolder(folderName) {
@@ -2991,53 +2939,7 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
     }
     if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
 };
-window.moveCaseToFolder = async function(caseId, targetFolder) {
-    if (!caseId || !targetFolder || caseId === (typeof FOLDER_CONFIG_CLOUD_ID !== 'undefined' ? FOLDER_CONFIG_CLOUD_ID : '')) return;
-    const cleanFolder = targetFolder.trim();
 
-    unmarkFolderAsDeleted(cleanFolder);
-    if (typeof setCaseFolderOverride === 'function') setCaseFolderOverride(caseId, cleanFolder);
-
-    let customCases = getCustomCases();
-    let targetCase = customCases.find(c => (c.case_id || c.id) === caseId);
-
-    if (!targetCase && typeof BUILTIN_DEMO_CASE !== 'undefined' && caseId === BUILTIN_DEMO_CASE.case_id) {
-        targetCase = JSON.parse(JSON.stringify(BUILTIN_DEMO_CASE));
-    }
-
-    if (!targetCase) {
-        const allRegistered = window.getRegisteredCases ? window.getRegisteredCases() : [];
-        const found = allRegistered.find(c => (c.case_id || c.id) === caseId);
-        if (found) {
-            targetCase = JSON.parse(JSON.stringify(found));
-        }
-    }
-
-    if (!targetCase) {
-        console.warn("Fall nicht gefunden zum Verschieben:", caseId);
-        return;
-    }
-
-    targetCase.folder_name = cleanFolder;
-    if (targetCase.metadata) {
-        targetCase.metadata.medical_field = cleanFolder;
-    }
-
-    if (typeof BUILTIN_DEMO_CASE === 'undefined' || caseId !== BUILTIN_DEMO_CASE.case_id) {
-        customCases = customCases.filter(c => (c.case_id || c.id) !== caseId);
-        customCases.push(targetCase);
-        localStorage.setItem('custom_cases', JSON.stringify(customCases));
-    }
-
-    if (typeof registerDynamicFolder === 'function') registerDynamicFolder(cleanFolder);
-    if (typeof openFolders !== 'undefined') openFolders[cleanFolder] = true;
-
-    if (typeof renderDashboardCases === 'function') renderDashboardCases();
-    if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
-    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(14);
-
-    if (typeof syncModifiedCasesToSupabase === 'function') await syncModifiedCasesToSupabase([targetCase]);
-};
 
 async function moveCaseToSuperFolder(caseId, targetSuperTitle) {
     if (!caseId || !targetSuperTitle) return;
@@ -3146,18 +3048,15 @@ window.deleteCaseById = async function(caseId) {
 // ==========================================================================
 // 08. ALLGEMEINE UI-UTILS, NAVIGATION & SIDEBAR-RESIZER
 // ==========================================================================
-window.triggerHaptic = function(ms = 8) {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-        try { navigator.vibrate(ms); } catch (_e) {}
-    }
-};
-
 window.toggleSidebar = function() {
- const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar') || document.querySelector('aside');
-const overlay = document.querySelector('.sidebar-overlay');
-if (sidebar) sidebar.classList.remove('open');
-document.body.classList.remove('bento-right-force-open');
-if (overlay) overlay.classList.remove('active');
+    const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar');
+    const overlay = document.querySelector('.sidebar-overlay');
+
+    // Falls auf Mobile das rechte Statistik-Panel offen war, dieses zuerst schließen
+    if (document.body.classList.contains('bento-right-force-open')) {
+        document.body.classList.remove('bento-right-force-open');
+        if (sidebar && !sidebar.classList.contains('open')) {
+            if (overlay) overlay.classList.remove('active');
             window.triggerHaptic(6);
             return;
         }
@@ -3221,9 +3120,10 @@ window.switchTab = function(tab, el) {
         }
     });
 
-    const sidebar = document.querySelector('sidebar') || document.querySelector('.sidebar') || document.querySelector('aside');
+  const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar') || document.querySelector('aside');
     const overlay = document.querySelector('.sidebar-overlay');
     if (sidebar) sidebar.classList.remove('open');
+    document.body.classList.remove('bento-right-force-open');
     if (overlay) overlay.classList.remove('active');
 
     const navPlayer = document.getElementById('nav-player');
@@ -4627,6 +4527,8 @@ function renderBookshelf(casesArray) {
 
     if (!info || dragged.name === info.targetName) return;
     applyNotabilityFolderHierarchy(dragged, info);
+});
+
 });
 
     // Memory-Leak Fix: Container-Dragleave nur einmalig binden!
@@ -7166,6 +7068,16 @@ async function loadCasesFromDatabase() {
     }
 }
 window.loadCasesFromDatabase = loadCasesFromDatabase;
+
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+        const now = Date.now();
+        if (now - lastVisibilitySyncAt > 15000) {
+            lastVisibilitySyncAt = now;
+            loadCasesFromDatabase();
+        }
+    }
+});
 // ==========================================================================
 // 16. MOBILE CHALLENGE-PICKER, AUTO-SCROLL & EDITORIAL UX ENGINE
 // ==========================================================================
