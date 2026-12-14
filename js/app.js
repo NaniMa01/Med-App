@@ -91,6 +91,48 @@ let activeSpecialtyName = '';
 window.cloudCaseIds = new Set();
 window.currentSessionUser = null;
 
+window.privateCloudCaseIds = new Set();
+window.currentUserRole = window.currentUserRole || 'student';
+window._medcheckCasesMemoryCache = null;
+
+// Absturzsicheres JSON-Parsing für localStorage (ersetzt alle ungeschützten JSON.parse-Aufrufe)
+function safeJsonParse(raw, fallback) {
+    if (raw === null || raw === undefined || raw === '') return fallback;
+    try {
+        const parsed = JSON.parse(raw);
+        return (parsed === null || parsed === undefined) ? fallback : parsed;
+    } catch (_e) {
+        return fallback;
+    }
+}
+
+// Sicheres Escaping für String-Argumente in HTML-onclick="..." Attributen (ERST JS, DANN HTML!)
+function escapeJsAttr(str) {
+    const jsEscaped = String(str ?? '')
+        .replace(/\\/g, '\\\\')
+        .replace(/'/g, "\\'")
+        .replace(/\r?\n/g, ' ');
+    return escapeHtml(jsEscaped);
+}
+
+// Konsistente "In Arbeit"-Prüfung über Dashboard, Suche, Bento & Sidebar
+function isCaseInProgress(caseId, isSolved) {
+    if (isSolved || !caseId) return false;
+    const savedState = ProgressManager.getCaseProgress(caseId);
+    return !!(savedState && Object.keys(savedState).filter(k => k !== 'updatedAt').length > 0);
+}
+
+// RFC-4122 UUIDv4 Fallback (verhindert Postgres uuid-Typfehler im Lern-Depot)
+function generateUuidV4() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+    });
+}
 const defaultSkills = {
     "Triage": { hits: 0, total: 0 },
     "Diagnostik": { hits: 0, total: 0 },
@@ -1080,11 +1122,13 @@ function isProtectedFromLightSanitizer(el) {
     if (tag === 'IMG' || tag === 'VIDEO' || tag === 'PICTURE' || tag === 'CANVAS' || tag === 'SVG' || tag === 'IFRAME' || tag === 'SOURCE') {
         return true;
     }
+    if (typeof el.closest === 'function' && el.closest('svg')) {
+        return true;
+    }
     return !!el.closest(
         '.theme-card, [data-preserve-dark], .imaging-viewer, .rad-viewer, .mc-rad-viewer, .mc-rad-lightbox, .radiopaedia-viewer, .dicom-viewer, .lightbox-stage'
     );
 }
-
 function readBackupMap(el) {
     try {
         const raw = el.getAttribute('data-mc-theme-backup');
@@ -1648,23 +1692,32 @@ let folderSyncDebounceTimer = null;
     }
 })();
 
-// Rohzugriff auf custom_cases OHNE Filter (verhindert Datenverlust bei Mutationen!)
+// Rohzugriff auf custom_cases mit In-Memory-Cache (überlebt iOS/iPadOS 5-MB-localStorage-Limit!)
 function getRawCustomCases() {
-    try {
-        const parsed = JSON.parse(localStorage.getItem('custom_cases') || '[]');
-        return Array.isArray(parsed) ? parsed.filter(c => c && !isSystemOrSolitaireCloudRow(c)) : [];
-    } catch (_e) {
-        return [];
+    if (Array.isArray(window._medcheckCasesMemoryCache)) {
+        return window._medcheckCasesMemoryCache
+            .filter(c => c && !isSystemOrSolitaireCloudRow(c))
+            .map(c => JSON.parse(JSON.stringify(c)));
     }
+    const parsed = safeJsonParse(localStorage.getItem('custom_cases'), []);
+    const clean = Array.isArray(parsed) ? parsed.filter(c => c && !isSystemOrSolitaireCloudRow(c)) : [];
+    window._medcheckCasesMemoryCache = clean;
+    return clean.map(c => JSON.parse(JSON.stringify(c)));
 }
 window.getRawCustomCases = getRawCustomCases;
 
 function saveRawCustomCases(casesList) {
+    const clean = Array.isArray(casesList) ? casesList.filter(c => c && !isSystemOrSolitaireCloudRow(c)) : [];
+    // Immer zuerst im RAM sichern -> kein Datenverlust auf iPad/iPhone bei >5 MB!
+    window._medcheckCasesMemoryCache = clean.map(c => JSON.parse(JSON.stringify(c)));
     try {
-        const clean = Array.isArray(casesList) ? casesList.filter(c => c && !isSystemOrSolitaireCloudRow(c)) : [];
         localStorage.setItem('custom_cases', JSON.stringify(clean));
     } catch (e) {
-        console.error('[Storage] Fehler beim Speichern von custom_cases:', e);
+        if (e && (e.name === 'QuotaExceededError' || e.code === 22)) {
+            console.warn('[Storage] localStorage-Limit (5 MB) erreicht – alle Fälle laufen sicher im RAM weiter und werden aus Supabase geladen.');
+        } else {
+            console.error('[Storage] Fehler beim Speichern von custom_cases:', e);
+        }
     }
 }
 
@@ -1673,8 +1726,8 @@ function getUserFolderConfigCloudId(userId) {
     const uid = userId || window.currentSessionUser?.id;
     return uid ? `${FOLDER_CONFIG_CLOUD_ID}_${uid}` : FOLDER_CONFIG_CLOUD_ID;
 }
-
 function isCreatorUser(user = window.currentSessionUser) {
+    if (window.currentUserRole === 'creator') return true;
     return !!(user && user.email && user.email.toLowerCase() === CREATOR_EMAIL.toLowerCase());
 }
 
@@ -1892,7 +1945,7 @@ async function pushFolderConfigToSupabase(immediate = false) {
 
             let anySucceeded = false;
 
-            // 1. Primär: user_profiles.folder_config des jeweiligen Users
+            // 1. Primär: user_profiles.folder_config (triggert KEIN Auth-USER_UPDATED-Loop!)
             const { error: profileErr } = await sb.from('user_profiles').upsert({
                 id: currentUser.id,
                 user_id: currentUser.id,
@@ -1907,33 +1960,15 @@ async function pushFolderConfigToSupabase(immediate = false) {
                 console.warn('[FolderSync] user_profiles upsert fehlgeschlagen:', profileErr.message);
             }
 
-            // 2. Backup in eigenen Auth-Metadaten (funktioniert unabhängig von Tabellen-RLS)
-            const { error: metaErr } = await sb.auth.updateUser({
-                data: { medcheck_folder_config_v1: payload }
-            });
-            if (!metaErr) {
-                anySucceeded = true;
-            } else {
-                console.warn('[FolderSync] auth.updateUser fehlgeschlagen:', metaErr.message);
-            }
-
-            // 3. Optionaler Fallback in cases-Tabelle (nur wenn RLS es zulässt, blockiert nicht)
-            if (isCreatorUser(currentUser)) {
-                const userConfigId = getUserFolderConfigCloudId(currentUser.id);
-                const { error: caseCfgErr } = await sb.from('cases').upsert({
-                    case_id: userConfigId,
-                    title: '__SYSTEM_FOLDER_CONFIG__',
-                    medical_field: '__SYSTEM__',
-                    is_public: false,
-                    user_id: currentUser.id,
-                    created_by: currentUser.id,
-                    content: payload
-                }, { onConflict: 'case_id' });
-
-                if (caseCfgErr) {
-                    console.warn('[FolderSync] cases-Config-Mirror übersprungen:', caseCfgErr.message);
-                } else {
+            // 2. Backup in Auth-Metadaten NUR wenn user_profiles fehlgeschlagen ist (verhindert Sync-Sturm)
+            if (!anySucceeded) {
+                const { error: metaErr } = await sb.auth.updateUser({
+                    data: { medcheck_folder_config_v1: payload }
+                });
+                if (!metaErr) {
                     anySucceeded = true;
+                } else {
+                    console.warn('[FolderSync] auth.updateUser fehlgeschlagen:', metaErr.message);
                 }
             }
 
@@ -2020,7 +2055,6 @@ function getActiveSupabaseClient() {
     return window.supabaseClient || window.supabase || window.sb || window.supabase_client || null;
 }
 const getSupabaseInstance = getActiveSupabaseClient;
-
 async function syncModifiedCasesToSupabase(casesList) {
     await pushFolderConfigToSupabase(false);
 
@@ -2034,6 +2068,7 @@ async function syncModifiedCasesToSupabase(casesList) {
         if (!currentUser) return;
 
         const userIsCreator = isCreatorUser(currentUser);
+        const nowIso = new Date().toISOString();
 
         for (const c of casesList) {
             const cId = c.case_id || c.id;
@@ -2041,17 +2076,37 @@ async function syncModifiedCasesToSupabase(casesList) {
             const folder = (c.folder_name || c.metadata?.medical_field || 'Allgemein').trim();
             const title = c.metadata?.title || c.title || cId;
 
-            if (userIsCreator && window.cloudCaseIds && window.cloudCaseIds.has(cId)) {
+            // 1. Creator-Update für veröffentlichte Fälle in public.cases
+            if (userIsCreator && window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(cId)) {
                 const { error } = await sb.from('cases')
                     .update({
                         title,
                         medical_field: folder,
-                        content: c
+                        content: c,
+                        updated_at: nowIso
                     })
                     .eq('case_id', cId);
 
                 if (error) {
-                    console.warn(`[Sync] Cloud-Update für ${cId} fehlgeschlagen:`, error.message);
+                    console.warn(`[Sync] Cloud-Update (cases) für ${cId} fehlgeschlagen:`, error.message);
+                }
+            }
+
+            // 2. Privater Fall-Sync für jeden User in public.medical_cases
+            if (window.privateCloudCaseIds instanceof Set && window.privateCloudCaseIds.has(cId)) {
+                const { error } = await sb.from('medical_cases')
+                    .update({
+                        title,
+                        medical_field: folder,
+                        folder_name: folder,
+                        case_data: c,
+                        updated_at: nowIso
+                    })
+                    .eq('user_id', currentUser.id)
+                    .eq('case_id', cId);
+
+                if (error) {
+                    console.warn(`[Sync] Privates Update (medical_cases) für ${cId} fehlgeschlagen:`, error.message);
                 }
             }
         }
@@ -3098,14 +3153,11 @@ window.triggerHaptic = function(ms = 8) {
 };
 
 window.toggleSidebar = function() {
-    const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar');
-    const overlay = document.querySelector('.sidebar-overlay');
-
-    // Falls auf Mobile das rechte Statistik-Panel offen war, dieses zuerst schließen
-    if (document.body.classList.contains('bento-right-force-open')) {
-        document.body.classList.remove('bento-right-force-open');
-        if (sidebar && !sidebar.classList.contains('open')) {
-            if (overlay) overlay.classList.remove('active');
+ const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar') || document.querySelector('aside');
+const overlay = document.querySelector('.sidebar-overlay');
+if (sidebar) sidebar.classList.remove('open');
+document.body.classList.remove('bento-right-force-open');
+if (overlay) overlay.classList.remove('active');
             window.triggerHaptic(6);
             return;
         }
@@ -3419,8 +3471,16 @@ function applyXpDelta(delta, label) {
 }
 
 function trackSkill(skillTag, isHit) {
-    let skills = JSON.parse(localStorage.getItem('user_skills')) || JSON.parse(JSON.stringify(defaultSkills));
-    const map = { "Diagnostics": "Diagnostik", "Pharmacology": "Pharmakologie", "Pathophysiology": "Pathophysiologie", "Triage": "Triage" };
+    const skills = safeJsonParse(localStorage.getItem('user_skills'), JSON.parse(JSON.stringify(defaultSkills)));
+    const map = {
+        "Diagnostics": "Diagnostik",
+        "Diagnostik": "Diagnostik",
+        "Pharmacology": "Pharmakologie",
+        "Pharmakologie": "Pharmakologie",
+        "Pathophysiology": "Pathophysiologie",
+        "Pathophysiologie": "Pathophysiologie",
+        "Triage": "Triage"
+    };
     const tag = map[skillTag] || "Diagnostik";
     if (!skills[tag]) skills[tag] = { hits: 0, total: 0 };
     skills[tag].total += 1;
@@ -4532,42 +4592,42 @@ function renderBookshelf(casesArray) {
             }
         });
 
-        row.addEventListener('drop', async (e) => {
-            clearRowGlows();
-            removeDropIndicator();
+      row.addEventListener('drop', async (e) => {
+    // KRITISCH: Ziel-Info ZUERST sichern, bevor removeDropIndicator() sie auf null setzt!
+    const info = currentDropTargetInfo ? { ...currentDropTargetInfo } : null;
+    const dragged = draggedItemState ? { ...draggedItemState } : null;
 
-            const droppedCaseId = (draggedItemState?.type === 'case' && draggedItemState.id) 
-                                  || e.dataTransfer.getData('application/medcheck-case-id')
-                                  || e.dataTransfer.getData('text/plain');
+    clearRowGlows();
+    removeDropIndicator();
 
-            if (draggedItemState?.type === 'case' || e.dataTransfer.types.includes('application/medcheck-case-id')) {
-                e.preventDefault();
-                e.stopPropagation();
-                draggedItemState = null;
+    const droppedCaseId = (dragged?.type === 'case' && dragged.id)
+        || e.dataTransfer.getData('application/medcheck-case-id')
+        || e.dataTransfer.getData('text/plain');
 
-                const targetFolderName = row.dataset.folderName;
-                const isSuper = row.dataset.isSuper === 'true';
+    if (dragged?.type === 'case' || e.dataTransfer.types.includes('application/medcheck-case-id')) {
+        e.preventDefault();
+        e.stopPropagation();
+        draggedItemState = null;
 
-                if (isSuper) {
-                    await moveCaseToSuperFolder(droppedCaseId, targetFolderName);
-                } else {
-                    await window.moveCaseToFolder(droppedCaseId, targetFolderName);
-                }
-                return;
-            }
+        const targetFolderName = row.dataset.folderName;
+        const isSuper = row.dataset.isSuper === 'true';
 
-            if (!draggedItemState || draggedItemState.type !== 'bookshelf-folder') return;
-            e.preventDefault();
-            e.stopPropagation();
+        if (isSuper) {
+            await moveCaseToSuperFolder(droppedCaseId, targetFolderName);
+        } else {
+            await window.moveCaseToFolder(droppedCaseId, targetFolderName);
+        }
+        return;
+    }
 
-            const info = currentDropTargetInfo;
-            const dragged = draggedItemState;
+    if (!dragged || dragged.type !== 'bookshelf-folder') return;
+    e.preventDefault();
+    e.stopPropagation();
+    draggedItemState = null;
 
-            if (!info || dragged.name === info.targetName) return;
-
-            applyNotabilityFolderHierarchy(dragged, info);
-        });
-    });
+    if (!info || dragged.name === info.targetName) return;
+    applyNotabilityFolderHierarchy(dragged, info);
+});
 
     // Memory-Leak Fix: Container-Dragleave nur einmalig binden!
     if (bookshelfContainer.dataset.dragleaveBound !== 'true') {
@@ -4745,7 +4805,7 @@ window.loadCaseById = function(caseId, opts = {}) {
     const specialtyMode = !!opts.specialty || !!window.isSpecialtyBlindMode;
     window.isSpecialtyBlindMode = specialtyMode;
 
-    let targetCase = opts.overrideCase || window.getRegisteredCases().find(c => c.case_id === caseId);
+ let targetCase = opts.overrideCase || window.getRegisteredCases({ ignoreSpecialtyFilter: !specialtyMode }).find(c => c.case_id === caseId);
 
     if (!targetCase) { 
         alert("Fall nicht gefunden!"); 
@@ -5134,41 +5194,49 @@ window.checkFinalCompletion = function() {
 };
 
 window.finishCase = async function() {
-    let solved = JSON.parse(localStorage.getItem('solved_cases') || '[]');
-    const isFirstSolve = activeCaseData && !solved.includes(activeCaseData.case_id);
-    const earnedXp = isFirstSolve ? (activeCaseData.metadata?.xp_reward || 900) : 50;
+    if (!activeCaseData || window._isFinishingCase) return;
+    window._isFinishingCase = true;
 
-    if (isFirstSolve) {
-        solved.push(activeCaseData.case_id);
-        localStorage.setItem('solved_cases', JSON.stringify(solved));
-        if (window.Cloud) window.Cloud.scheduleProgressSync();
-        applyXpDelta(earnedXp, 'Fall abgeschlossen');
-    } else {
-        applyXpDelta(earnedXp, 'Review Bonus');
+    try {
+        let solved = safeJsonParse(localStorage.getItem('solved_cases'), []);
+        if (!Array.isArray(solved)) solved = [];
+        const isFirstSolve = !solved.includes(activeCaseData.case_id);
+        const earnedXp = isFirstSolve ? (activeCaseData.metadata?.xp_reward || 900) : 50;
+
+        if (isFirstSolve) {
+            solved.push(activeCaseData.case_id);
+            localStorage.setItem('solved_cases', JSON.stringify(solved));
+            if (window.Cloud) window.Cloud.scheduleProgressSync();
+            applyXpDelta(earnedXp, 'Fall abgeschlossen');
+        } else {
+            applyXpDelta(earnedXp, 'Review Bonus');
+        }
+
+        if (window.SpacedRepetitionEngine) {
+            window.SpacedRepetitionEngine.recordCaseReview(activeCaseData.case_id, 'good');
+        }
+
+        const title = activeCaseData?.metadata?.title || activeCaseData?.case_id || 'Klinischer Fall';
+        const primaryDisease = activeCaseData?.metadata?.primary_disease || '';
+
+        await MedUI.openDialog({
+            kicker: isFirstSolve ? 'Fall gemeistert' : 'Spaced Repetition Review',
+            title: title,
+            message: `${primaryDisease ? `Leitdiagnose: ${primaryDisease}\n\n` : ''}Gutschrift: +${earnedXp} XP.\nDer Fall wurde im Spaced-Repetition-Planer für das nächste optimale Wiederholungs-Intervall terminiert.`,
+            confirmText: window.isSpecialtyBlindMode ? 'Nächstes Krankheitsbild →' : 'Zurück zum Dashboard',
+            cancelText: ''
+        });
+
+        if (window.isSpecialtyBlindMode) {
+            window.nextSpecialtyCase();
+            return;
+        }
+
+        const navItems = document.querySelectorAll('.nav-item');
+        if (navItems.length > 0) window.switchTab('dashboard', navItems[0]);
+    } finally {
+        window._isFinishingCase = false;
     }
-
-    if (activeCaseData && window.SpacedRepetitionEngine) {
-        window.SpacedRepetitionEngine.recordCaseReview(activeCaseData.case_id, 'good');
-    }
-
-    const title = activeCaseData?.metadata?.title || activeCaseData?.case_id || 'Klinischer Fall';
-    const primaryDisease = activeCaseData?.metadata?.primary_disease || '';
-
-    await MedUI.openDialog({
-        kicker: isFirstSolve ? 'Fall gemeistert' : 'Spaced Repetition Review',
-        title: title,
-        message: `${primaryDisease ? `Leitdiagnose: ${primaryDisease}\n\n` : ''}Gutschrift: +${earnedXp} XP.\nDer Fall wurde im Spaced-Repetition-Planer für das nächste optimale Wiederholungs-Intervall terminiert.`,
-        confirmText: window.isSpecialtyBlindMode ? 'Nächstes Krankheitsbild →' : 'Zurück zum Dashboard',
-        cancelText: ''
-    });
-
-    if (window.isSpecialtyBlindMode) {
-        window.nextSpecialtyCase();
-        return;
-    }
-
-    const navItems = document.querySelectorAll('.nav-item');
-    if (navItems.length > 0) window.switchTab('dashboard', navItems[0]);
 };
 window.resetCurrentChallenge = function() {
     if (!activeCaseData || currentActiveChallenge === 'overview') return;
@@ -6489,7 +6557,6 @@ async function initCreatorHubAndCloudCases() {
     try {
         const { data: { session } } = await sb.auth.getSession();
         window.currentSessionUser = session?.user || null;
-        setupCreatorHub(window.currentSessionUser);
 
         await loadCasesFromDatabase();
         await syncDepotWithSupabase();
@@ -6497,19 +6564,23 @@ async function initCreatorHubAndCloudCases() {
             window.PharmacologyModule.syncFromCloud();
         }
 
-        // Auth-State-Listener nur einmalig registrieren
+        // Auth-State-Listener nur einmalig registrieren – ignoriert USER_UPDATED & TOKEN_REFRESHED!
         if (!window._medcheckAuthListenerBound) {
             window._medcheckAuthListenerBound = true;
             sb.auth.onAuthStateChange(async (event, nextSession) => {
                 const prevUserId = window.currentSessionUser?.id || null;
                 const nextUser = nextSession?.user || null;
                 window.currentSessionUser = nextUser;
-                setupCreatorHub(nextUser);
 
-                if (event === 'INITIAL_SESSION') return;
+                if (event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+                    setupCreatorHub(nextUser);
+                    return;
+                }
 
-                // Bei echtem Account-Wechsel user-spezifische Caches sauber zurücksetzen
-                if (nextUser && prevUserId && nextUser.id !== prevUserId) {
+                // Bei Account-Wechsel oder Logout user-spezifische Caches sauber zurücksetzen
+                if (event === 'SIGNED_OUT' || (nextUser && prevUserId && nextUser.id !== prevUserId)) {
+                    window.currentUserRole = 'student';
+                    window._medcheckCasesMemoryCache = null;
                     localStorage.setItem(FOLDER_SYNC_TIMESTAMP_KEY, '0');
                     localStorage.setItem(HIDDEN_CLOUD_CASES_KEY, '[]');
                     localStorage.setItem(DELETED_FOLDERS_SET_KEY, '[]');
@@ -6526,7 +6597,6 @@ async function initCreatorHubAndCloudCases() {
         console.warn('Creator Hub Auth-Prüfung fehlgeschlagen:', e);
     }
 }
-
 function setupCreatorHub(currentUser) {
     const uploadSection = document.getElementById('creatorUploadSection');
     if (!uploadSection) return;
@@ -6607,14 +6677,12 @@ async function handleInternalCaseUpload(caseId) {
     const { data: { session } } = await sb.auth.getSession();
     const currentUser = session?.user;
 
-    if (!currentUser) {
-        renderStatus(caseId, 'error', 'Nicht eingeloggt. Bitte melde dich zuerst an.');
+    if (!currentUser || !isCreatorUser(currentUser)) {
+        renderStatus(caseId, 'error', 'Nur der Creator darf Fälle für alle online stellen.');
         return;
     }
 
-    const allCases = typeof window.getRegisteredCases === 'function'
-        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
-        : [BUILTIN_DEMO_CASE, ...getRawCustomCases()];
+    const allCases = window.getRegisteredCases({ ignoreSpecialtyFilter: true });
     const targetCase = allCases.find(c => (c.case_id || c.id) === caseId);
 
     if (!targetCase) {
@@ -6625,7 +6693,7 @@ async function handleInternalCaseUpload(caseId) {
     const title = targetCase.metadata?.title || targetCase.title || caseId;
     const field = targetCase.folder_name || targetCase.metadata?.medical_field || targetCase.medical_field || 'Allgemein';
 
-    renderStatus(title, 'loading', 'Wird mit Supabase Cloud synchronisiert...');
+    renderStatus(title, 'loading', 'Wird für alle User in der Supabase-Cloud veröffentlicht...');
 
     try {
         unhideCloudCaseLocally(caseId);
@@ -6638,14 +6706,15 @@ async function handleInternalCaseUpload(caseId) {
             is_public: true,
             user_id: currentUser.id,
             created_by: currentUser.id,
-            content: targetCase
+            content: targetCase,
+            updated_at: new Date().toISOString()
         });
 
         if (error) throw error;
 
         if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.add(caseId);
-        renderStatus(title, 'success', `In Cloud veröffentlicht (${caseId})`);
-        if (typeof window.triggerHaptic === 'function') window.triggerHaptic([10, 40, 10]);
+        renderStatus(title, 'success', `Online für alle User veröffentlicht (${caseId})`);
+        window.triggerHaptic([10, 40, 10]);
 
         await loadCasesFromDatabase();
     } catch (err) {
@@ -6664,8 +6733,8 @@ async function handleCaseFiles(files) {
     const { data: { session } } = await sb.auth.getSession();
     const currentUser = session?.user;
 
-    if (!currentUser) {
-        alert('Bitte melde dich zuerst als Creator an.');
+    if (!currentUser || !isCreatorUser(currentUser)) {
+        alert('Nur der Creator darf Fälle online stellen.');
         return;
     }
 
@@ -6677,14 +6746,16 @@ async function handleCaseFiles(files) {
             continue;
         }
 
-        renderStatus(file.name, 'loading', 'Validierung und Speicherung...');
+        renderStatus(file.name, 'loading', 'Validierung und Veröffentlichung...');
 
         try {
             const rawContent = await file.text();
-            const caseData = JSON.parse(rawContent);
+            const caseData = JSON.parse(sanitizeForgeJsonInput(rawContent));
 
-            const caseId = (caseData.case_id || caseData.id || '').trim();
-            if (!caseId) throw new Error("Pflichtfeld 'case_id' fehlt.");
+            const rawId = (caseData.case_id || caseData.id || '').trim();
+            const caseId = rawId.replace(/[^a-zA-Z0-9_-]/g, '_');
+            if (!caseId) throw new Error("Pflichtfeld 'case_id' fehlt oder ist ungültig.");
+            if (!Array.isArray(caseData.timeline)) throw new Error("Pflichtfeld 'timeline' muss ein Array sein.");
             caseData.case_id = caseId;
 
             caseData.folder_name = caseData.folder_name || resolveCaseFolderName(caseData);
@@ -6702,13 +6773,14 @@ async function handleCaseFiles(files) {
                 is_public: true,
                 user_id: currentUser.id,
                 created_by: currentUser.id,
-                content: caseData
+                content: caseData,
+                updated_at: new Date().toISOString()
             });
 
             if (error) throw error;
 
             uploadedCount++;
-            renderStatus(file.name, 'success', `Erfolgreich hochgeladen (${caseId})`);
+            renderStatus(file.name, 'success', `Online veröffentlicht (${caseId})`);
         } catch (err) {
             console.error('Upload Error:', err);
             renderStatus(file.name, 'error', `Fehler: ${err.message}`);
@@ -6736,7 +6808,11 @@ function unhideCloudCaseLocally(caseId) {
 }
 
 async function unpublishCaseFromCloud(caseId) {
-    if (!window.confirm(`Möchtest du den Fall "${caseId}" nur aus der Cloud entfernen?\n\nEr bleibt lokal auf deinem Gerät erhalten, ist aber für andere Nutzer nicht mehr online sichtbar.`)) {
+    if (!isCreatorUser()) {
+        alert('Nur der Creator darf veröffentlichte Fälle aus der Cloud entfernen.');
+        return;
+    }
+    if (!window.confirm(`Möchtest du den Fall "${caseId}" nur aus der Online-Bibliothek entfernen?\n\nEr bleibt privat für dich erhalten, ist aber für andere Nutzer nicht mehr sichtbar.`)) {
         return;
     }
 
@@ -6751,17 +6827,14 @@ async function unpublishCaseFromCloud(caseId) {
 
         if (error) throw error;
 
-        if (window.cloudCaseIds instanceof Set) {
-            window.cloudCaseIds.delete(caseId);
-        }
+        if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
 
-        // Fall lokal als privat markieren, damit Sync ihn nicht als gelöscht behandelt
         const rawCases = getRawCustomCases().map(c =>
-            (c.case_id || c.id) === caseId ? { ...c, _syncedFromCloud: false } : c
+            (c.case_id || c.id) === caseId ? { ...c, _syncedFromCloud: false, is_public: false } : c
         );
         saveRawCustomCases(rawCases);
 
-        renderStatus(caseId, 'success', 'Aus der Cloud entfernt (nur noch lokal verfügbar)');
+        renderStatus(caseId, 'success', 'Aus der Online-Bibliothek entfernt');
         await loadCasesFromDatabase();
     } catch (err) {
         alert(`Fehler beim Entfernen aus der Cloud: ${err.message}`);
@@ -6886,7 +6959,6 @@ async function loadCasesFromDatabase() {
     const sb = getActiveSupabaseClient();
     if (!sb) return;
 
-    // Concurrency-Lock verhindert Race-Conditions beim gleichzeitigen Laden
     if (isLoadingCloudCases) {
         pendingCloudCasesReload = true;
         return;
@@ -6898,10 +6970,10 @@ async function loadCasesFromDatabase() {
         const currentUser = session?.user || null;
         window.currentSessionUser = currentUser;
 
-        // Account-Wechsel erkennen (z. B. nach Relogin im selben Browser)
         if (currentUser) {
             const lastUid = localStorage.getItem(LAST_SYNCED_USER_KEY);
             if (lastUid && lastUid !== currentUser.id) {
+                window._medcheckCasesMemoryCache = null;
                 localStorage.setItem(FOLDER_SYNC_TIMESTAMP_KEY, '0');
                 localStorage.setItem(HIDDEN_CLOUD_CASES_KEY, '[]');
                 localStorage.setItem(DELETED_FOLDERS_SET_KEY, '[]');
@@ -6909,45 +6981,67 @@ async function loadCasesFromDatabase() {
             localStorage.setItem(LAST_SYNCED_USER_KEY, currentUser.id);
         }
 
-        // Schema-sicheres SELECT ('*' statt starrer Spaltenliste, verhindert Totalausfall bei fehlender Spalte)
-        let queryResult = await sb
-            .from('cases')
-            .select('*')
-            .order('created_at', { ascending: false });
-
-        // Falls created_at im Schema nicht existiert, ohne Sortierung abfragen
-        if (queryResult.error && String(queryResult.error.message || '').toLowerCase().includes('created_at')) {
-            queryResult = await sb.from('cases').select('*');
-        }
-
-        const { data, error } = queryResult;
-
-        if (error) {
-            console.error('[CloudSync] Supabase-Fälle konnten nicht abgerufen werden:', error.message, error);
-            updateFolderSyncStatusBadge('error');
-            return;
-        }
-
-        const allRows = Array.isArray(data) ? data : [];
-
-        // 1. EIGENE ORDNER-KONFIGURATION AUS ALLEN 3 QUELLEN NACH NEUESTEM TIMESTAMP LADEN
+        // 1. Profil (role + folder_config) laden
+        let profileRow = null;
         if (currentUser) {
-            const configCandidates = [];
-            const myConfigId = getUserFolderConfigCloudId(currentUser.id);
-            const myConfigRow = allRows.find(d => d.case_id === myConfigId);
-            if (myConfigRow?.content) configCandidates.push(myConfigRow.content);
-
-            const metaConfig = currentUser.user_metadata?.medcheck_folder_config_v1;
-            if (metaConfig) configCandidates.push(metaConfig);
-
             try {
-                const { data: profRow } = await sb
+                const { data: prof } = await sb
                     .from('user_profiles')
-                    .select('folder_config')
+                    .select('role, folder_config')
                     .eq('id', currentUser.id)
                     .maybeSingle();
-                if (profRow?.folder_config) configCandidates.push(profRow.folder_config);
+                profileRow = prof || null;
             } catch (_profErr) {}
+        }
+
+        window.currentUserRole = profileRow?.role || (
+            currentUser?.email?.toLowerCase() === CREATOR_EMAIL.toLowerCase() ? 'creator' : 'student'
+        );
+        setupCreatorHub(currentUser);
+        window.CaseEditorModule?.syncCreatorButtonVisibility?.();
+
+        // 2. Parallel laden: (A) öffentliche Creator-Fälle aus 'cases' UND (B) eigene private Fälle aus 'medical_cases'
+        const publicCasesPromise = sb
+            .from('cases')
+            .select('*')
+            .order('updated_at', { ascending: false })
+            .then(async res => {
+                if (res.error && String(res.error.message || '').toLowerCase().includes('updated_at')) {
+                    return await sb.from('cases').select('*');
+                }
+                return res;
+            });
+
+        const privateCasesPromise = currentUser
+            ? sb.from('medical_cases')
+                .select('*')
+                .eq('user_id', currentUser.id)
+                .order('updated_at', { ascending: false })
+            : Promise.resolve({ data: [], error: null });
+
+        const [publicRes, privateRes] = await Promise.all([publicCasesPromise, privateCasesPromise]);
+
+        if (publicRes.error) {
+            console.error('[CloudSync] Fehler beim Laden von public.cases:', publicRes.error.message);
+            updateFolderSyncStatusBadge('error');
+        }
+        if (privateRes.error) {
+            console.error('[CloudSync] Fehler beim Laden von public.medical_cases:', privateRes.error.message);
+        }
+
+        const allPublicRows = Array.isArray(publicRes.data) ? publicRes.data : [];
+        const allPrivateRows = Array.isArray(privateRes.data) ? privateRes.data : [];
+
+        // 3. Ordner-Konfiguration nach neuestem Timestamp anwenden
+        if (currentUser) {
+            const configCandidates = [];
+            if (profileRow?.folder_config) configCandidates.push(profileRow.folder_config);
+            if (currentUser.user_metadata?.medcheck_folder_config_v1) {
+                configCandidates.push(currentUser.user_metadata.medcheck_folder_config_v1);
+            }
+            const myConfigId = getUserFolderConfigCloudId(currentUser.id);
+            const myConfigRow = allPublicRows.find(d => d.case_id === myConfigId);
+            if (myConfigRow?.content) configCandidates.push(myConfigRow.content);
 
             if (configCandidates.length > 0) {
                 configCandidates.sort((a, b) => parseInt(b.updatedAt || '0', 10) - parseInt(a.updatedAt || '0', 10));
@@ -6955,92 +7049,111 @@ async function loadCasesFromDatabase() {
             }
         }
 
-        // 2. ÖFFENTLICHE FÄLLE + LEGACY-FÄLLE (is_public === null/undefined) + EIGENE PRIVATE FÄLLE
-        // Nur explizit als privat markierte Fälle (is_public === false) bleiben für andere User unsichtbar!
-        const realCaseRows = allRows.filter(dbRow => {
+        // 4. Sichtbare öffentliche Fälle (public.cases) filtern
+        const realPublicRows = allPublicRows.filter(dbRow => {
             const cId = dbRow.case_id;
             if (!cId || isSystemOrSolitaireCloudRow(dbRow)) return false;
-
-            const isOwnCase = !!(currentUser && (
-                dbRow.user_id === currentUser.id ||
-                dbRow.created_by === currentUser.id
-            ));
-            const isExplicitlyPrivate = dbRow.is_public === false;
-
-            return !isExplicitlyPrivate || isOwnCase;
+            const isOwnRow = !!(currentUser && (dbRow.user_id === currentUser.id || dbRow.created_by === currentUser.id));
+            return dbRow.is_public === true || isOwnRow;
         });
 
-        window.cloudCaseIds = new Set(realCaseRows.map(d => d.case_id));
+        // 5. Eigene private Fälle (public.medical_cases) filtern
+        const realPrivateRows = allPrivateRows.filter(dbRow => {
+            const cId = dbRow.case_id;
+            return !!(cId && !isSystemOrSolitaireCloudRow(dbRow));
+        });
 
-        // 3. CLOUD-FÄLLE VERLUSTFREI IN LOCALSTORAGE MERGEN
-        let customCases = getRawCustomCases();
+        window.cloudCaseIds = new Set(realPublicRows.map(d => d.case_id));
+        window.privateCloudCaseIds = new Set(realPrivateRows.map(d => d.case_id));
+
         const hiddenCloudIds = new Set(getHiddenCloudCaseIds());
         const deletedFolders = getDeletedFoldersSet();
         const overrides = getCaseFolderOverrides();
 
-        // Altfälle aus früherem Cloud-Sync entfernen, wenn sie in der Cloud inzwischen gelöscht/unpublished wurden
-        // (rein lokale Fälle ohne _syncedFromCloud bleiben unberührt!)
-        customCases = customCases.filter(c => {
-            const cId = c.case_id || c.id;
-            if (c._syncedFromCloud === true && !window.cloudCaseIds.has(cId)) {
-                return false;
+        // 6. Atomarer, deterministischer Merge (rein lokale Offline-Fälle bleiben erhalten)
+        const mergedMap = new Map();
+
+        getRawCustomCases().forEach(localCase => {
+            const cId = localCase.case_id || localCase.id;
+            if (!cId) return;
+            // Nur rein lokale (noch nie gesyncte) Fälle als Basis behalten
+            if (!localCase._syncedFromCloud && !localCase._syncedFromPrivateCloud) {
+                mergedMap.set(cId, localCase);
             }
-            return true;
         });
 
-        realCaseRows.forEach(dbCase => {
-            const rawContent = dbCase.content;
-            if (!rawContent || typeof rawContent !== 'object') return;
-
-            const cloudCase = JSON.parse(JSON.stringify(rawContent));
-            const cId = cloudCase.case_id || cloudCase.id || dbCase.case_id;
+        const mergeRowIntoMap = (rawObj, dbRow, sourceType) => {
+            if (!rawObj || typeof rawObj !== 'object') return;
+            const cId = rawObj.case_id || rawObj.id || dbRow.case_id;
             if (!cId || isSystemOrSolitaireCloudRow(cId)) return;
+            if (sourceType === 'public' && hiddenCloudIds.has(cId)) return;
 
-            cloudCase.case_id = cId;
-            cloudCase._syncedFromCloud = true;
+            const normalized = JSON.parse(JSON.stringify(rawObj));
+            normalized.case_id = cId;
+            normalized.updated_at = dbRow.updated_at || dbRow.created_at || normalized.updated_at || null;
 
-            // Nur überspringen, wenn der User DIESEN spezifischen Fall explizit ausgeblendet hat
-            if (hiddenCloudIds.has(cId)) return;
+            if (sourceType === 'public') {
+                normalized._syncedFromCloud = true;
+                normalized.is_public = dbRow.is_public !== false;
+            } else {
+                normalized._syncedFromPrivateCloud = true;
+                if (normalized.is_public === undefined) normalized.is_public = false;
+            }
 
             const originalFolder = (
-                (dbCase.medical_field && dbCase.medical_field !== 'Allgemein' ? dbCase.medical_field : '') ||
-                cloudCase.metadata?.medical_field ||
-                cloudCase.folder_name ||
+                (dbRow.folder_name && dbRow.folder_name !== 'Allgemein' ? dbRow.folder_name : '') ||
+                (dbRow.medical_field && dbRow.medical_field !== 'Allgemein' ? dbRow.medical_field : '') ||
+                normalized.metadata?.medical_field ||
+                normalized.folder_name ||
                 'Allgemein'
             ).trim();
 
-            // Respektiert bestehende User-Overrides (inkl. bewusstem Verschieben nach 'Allgemein')!
             if (!overrides[cId]) {
-                cloudCase.folder_name = deletedFolders.has(originalFolder) ? 'Allgemein' : originalFolder;
-                if (cloudCase.metadata) cloudCase.metadata.medical_field = cloudCase.folder_name;
+                normalized.folder_name = deletedFolders.has(originalFolder) ? 'Allgemein' : originalFolder;
+                if (normalized.metadata) normalized.metadata.medical_field = normalized.folder_name;
             }
 
-            applyFolderOverridesToCase(cloudCase);
-            registerDynamicFolder(cloudCase.folder_name);
+            applyFolderOverridesToCase(normalized);
+            registerDynamicFolder(normalized.folder_name);
 
-            const idx = customCases.findIndex(c => (c.case_id || c.id) === cId);
-            if (idx !== -1) {
-                customCases[idx] = cloudCase;
+            const existing = mergedMap.get(cId);
+            if (!existing) {
+                mergedMap.set(cId, normalized);
             } else {
-                customCases.push(cloudCase);
+                // Neueres updated_at gewinnt; Public-Status bleibt erhalten
+                const existingTs = new Date(existing.updated_at || 0).getTime();
+                const nextTs = new Date(normalized.updated_at || 0).getTime();
+                const winner = nextTs >= existingTs ? normalized : existing;
+                winner._syncedFromCloud = Boolean(existing._syncedFromCloud || normalized._syncedFromCloud);
+                winner._syncedFromPrivateCloud = Boolean(existing._syncedFromPrivateCloud || normalized._syncedFromPrivateCloud);
+                winner.is_public = Boolean(existing.is_public || normalized.is_public);
+                mergedMap.set(cId, winner);
             }
+        };
 
-            if (typeof window.registerCaseDDs === 'function') {
-                window.registerCaseDDs(cloudCase);
-            }
+        realPrivateRows.forEach(row => mergeRowIntoMap(row.case_data, row, 'private'));
+        realPublicRows.forEach(row => mergeRowIntoMap(row.content, row, 'public'));
+
+        const finalCases = Array.from(mergedMap.values());
+        finalCases.forEach(c => {
+            if (typeof window.registerCaseDDs === 'function') window.registerCaseDDs(c);
         });
 
         saveCaseFolderOverrides(overrides);
-        saveRawCustomCases(customCases);
+        saveRawCustomCases(finalCases);
 
-        console.info(`[CloudSync] ${realCaseRows.length} Cloud-Fälle synchronisiert (User: ${currentUser?.email || 'Gast'}).`);
+        if (currentUser && window.SpacedRepetitionEngine && typeof window.SpacedRepetitionEngine.syncFromSupabase === 'function') {
+            window.SpacedRepetitionEngine.syncFromSupabase().catch(() => {});
+        }
+
+        console.info(`[CloudSync] ${realPublicRows.length} Online-Fälle + ${realPrivateRows.length} private Fälle synchronisiert.`);
 
         renderDashboardCases();
-        if (typeof renderSubjectProgressDrawer === 'function') {
-            renderSubjectProgressDrawer();
-        }
+        if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
+        if (typeof window.renderSpecialtyHub === 'function') window.renderSpecialtyHub();
+
         window.dispatchEvent(new CustomEvent('cloudCasesSynced', {
-            detail: { count: realCaseRows.length }
+            detail: { count: finalCases.length, fromAppSync: true }
         }));
     } catch (err) {
         console.error('Fehler bei loadCasesFromDatabase:', err);
@@ -7052,17 +7165,7 @@ async function loadCasesFromDatabase() {
         }
     }
 }
-
-// Gedrosselter Re-Sync (max. alle 15 Sekunden), wenn App aus Hintergrund zurückkehrt
-document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-        const now = Date.now();
-        if (now - lastVisibilitySyncAt > 15000) {
-            lastVisibilitySyncAt = now;
-            loadCasesFromDatabase();
-        }
-    }
-});
+window.loadCasesFromDatabase = loadCasesFromDatabase;
 // ==========================================================================
 // 16. MOBILE CHALLENGE-PICKER, AUTO-SCROLL & EDITORIAL UX ENGINE
 // ==========================================================================
