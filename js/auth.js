@@ -4,9 +4,26 @@
 
 window.supabaseClient = window.supabaseClient || null;
 window.currentSession = window.currentSession || null;
+window.currentUserRole = window.currentUserRole || "student";
 
 const SUPABASE_PROJECT_URL = "https://fpzpwzkgthgsjubvfblb.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_sYcO0L_nBB0KwecumoqTUw_ZzsvImZ2";
+
+let isSyncingUserData = false;
+let isSyncingCases = false;
+let lastCaseSyncAt = 0;
+let resumeListenersAttached = false;
+const RESUME_SYNC_COOLDOWN_MS = 5000;
+
+function safeJsonParse(raw, fallback) {
+    if (!raw) return fallback;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed ?? fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
 
 function isValidConfigValue(value) {
     return typeof value === "string" && value.trim() !== "" && !value.includes("DEIN_");
@@ -28,6 +45,28 @@ function getActiveConfig() {
     return { url: normalizeSupabaseUrl(rawUrl), key };
 }
 
+function attachResumeSyncListeners() {
+    if (resumeListenersAttached) return;
+    resumeListenersAttached = true;
+
+    const triggerResumeSync = async () => {
+        if (!window.supabaseClient || !window.currentSession) return;
+        if (document.visibilityState === "hidden") return;
+        if (Date.now() - lastCaseSyncAt < RESUME_SYNC_COOLDOWN_MS) return;
+
+        await syncCloudCasesToLocal();
+    };
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") {
+            triggerResumeSync();
+        }
+    });
+
+    window.addEventListener("focus", triggerResumeSync);
+    window.addEventListener("online", triggerResumeSync);
+}
+
 function initSupabase() {
     const { url, key } = getActiveConfig();
 
@@ -44,24 +83,20 @@ function initSupabase() {
     try {
         window.supabaseClient = supabase.createClient(url, key);
 
-        window.supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+        // onAuthStateChange feuert in Supabase v2 automatisch INITIAL_SESSION, SIGNED_IN, TOKEN_REFRESHED, SIGNED_OUT
+        window.supabaseClient.auth.onAuthStateChange(async (event, session) => {
             window.currentSession = session;
             updateAuthUI(session);
-            if (session) {
+
+            if (session && (event === "INITIAL_SESSION" || event === "SIGNED_IN" || event === "USER_UPDATED")) {
                 await loadUserDataFromCloud();
                 await syncCloudCasesToLocal();
+            } else if (!session) {
+                window.currentUserRole = "student";
             }
         });
 
-        window.supabaseClient.auth.getSession().then(async ({ data }) => {
-            window.currentSession = data?.session || null;
-            updateAuthUI(window.currentSession);
-            if (window.currentSession) {
-                await loadUserDataFromCloud();
-                await syncCloudCasesToLocal();
-            }
-        });
-
+        attachResumeSyncListeners();
         return true;
     } catch (err) {
         console.error("Supabase Init-Fehler:", err);
@@ -123,9 +158,10 @@ window.authSignIn = async function () {
             throw error;
         }
 
+        window.currentSession = data.session || window.currentSession;
         clearAuthFeedback();
         showAuthFeedback("feedback-success", `Willkommen, ${data.user.email}!`);
-        
+
         await loadUserDataFromCloud();
         await syncCloudCasesToLocal();
 
@@ -202,6 +238,7 @@ window.authSignOut = async function () {
     try {
         await window.supabaseClient.auth.signOut();
         window.currentSession = null;
+        window.currentUserRole = "student";
         updateAuthUI(null);
 
         // Account-spezifische Daten aus dem lokalen Browser-Speicher bereinigen
@@ -211,7 +248,7 @@ window.authSignOut = async function () {
         localStorage.removeItem("medcheck_specialty_progress");
         localStorage.removeItem("custom_cases");
 
-        window.dispatchEvent(new CustomEvent("cloudDataSynced", { detail: { xp: 0 } }));
+        window.dispatchEvent(new CustomEvent("cloudDataSynced", { detail: { xp: 0, role: "student" } }));
         window.dispatchEvent(new CustomEvent("cloudCasesSynced", { detail: { cases: [] } }));
 
         showAuthFeedback("feedback-neutral", "Erfolgreich abgemeldet. Die App läuft im Gastmodus.");
@@ -239,18 +276,25 @@ function updateAuthUI(session) {
 }
 
 /**
- * Zieht beim Start/Login alle Profildaten aus Supabase in den Browser.
+ * Zieht beim Start/Login alle Profildaten (inkl. role) aus Supabase in den Browser.
  */
 async function loadUserDataFromCloud() {
-    if (!window.supabaseClient || !window.currentSession) return;
+    if (!window.supabaseClient || !window.currentSession || isSyncingUserData) return;
+    isSyncingUserData = true;
     const userId = window.currentSession.user.id;
 
     try {
-        const { data: profile } = await window.supabaseClient
+        const { data: profile, error: profileErr } = await window.supabaseClient
             .from("user_profiles")
             .select("*")
             .eq("id", userId)
             .maybeSingle();
+
+        if (profileErr) {
+            console.warn("Profil konnte nicht geladen werden:", profileErr.message);
+        }
+
+        window.currentUserRole = profile?.role || "student";
 
         const { data: progress } = await window.supabaseClient
             .from("user_progress")
@@ -259,12 +303,12 @@ async function loadUserDataFromCloud() {
             .maybeSingle();
 
         const cloudXp = Math.max(profile?.xp || 0, progress?.xp || 0);
-        const cloudSolved = Array.isArray(profile?.solved_cases) && profile.solved_cases.length > 0 
-            ? profile.solved_cases 
+        const cloudSolved = Array.isArray(profile?.solved_cases) && profile.solved_cases.length > 0
+            ? profile.solved_cases
             : (progress?.solved_cases || []);
 
-        const localXp = parseInt(localStorage.getItem("user_xp") || "0", 10);
-        const localSolved = JSON.parse(localStorage.getItem("solved_cases") || "[]");
+        const localXp = parseInt(localStorage.getItem("user_xp") || "0", 10) || 0;
+        const localSolved = safeJsonParse(localStorage.getItem("solved_cases"), []);
 
         const finalXp = Math.max(localXp, cloudXp);
         localStorage.setItem("user_xp", finalXp.toString());
@@ -273,27 +317,37 @@ async function loadUserDataFromCloud() {
         localStorage.setItem("solved_cases", JSON.stringify(mergedSolved));
 
         if (profile?.progress_data && Object.keys(profile.progress_data).length > 0) {
-            const currentLocalProgress = JSON.parse(localStorage.getItem("medcheck_user_progress_v1") || "{}");
+            const currentLocalProgress = safeJsonParse(localStorage.getItem("medcheck_user_progress_v1"), {});
             const merged = { ...profile.progress_data, ...currentLocalProgress };
             localStorage.setItem("medcheck_user_progress_v1", JSON.stringify(merged));
         }
 
         await syncUserDataWithCloud();
 
-        window.dispatchEvent(new CustomEvent("cloudDataSynced", { detail: { xp: finalXp } }));
+        window.dispatchEvent(
+            new CustomEvent("cloudDataSynced", {
+                detail: { xp: finalXp, role: window.currentUserRole }
+            })
+        );
     } catch (err) {
         console.error("Fehler beim Laden der Benutzerdaten aus der Cloud:", err);
+    } finally {
+        isSyncingUserData = false;
     }
 }
 
 /**
- * Holt alle gespeicherten Fälle des Accounts aus Supabase und spiegelt sie lokal.
+ * Holt alle sichtbaren Fälle (eigene + veröffentlichte Creator-Fälle) aus Supabase
+ * und spiegelt sie deterministisch in localStorage.
  */
 async function syncCloudCasesToLocal() {
-    if (!window.supabaseClient || !window.currentSession) return;
+    if (!window.supabaseClient || !window.currentSession || isSyncingCases) return;
+    isSyncingCases = true;
+
     try {
+        const currentUserId = window.currentSession.user.id;
         const cloudCases = await window.Cloud.getCloudCases();
-        if (!cloudCases) return;
+        if (!Array.isArray(cloudCases)) return;
 
         const formattedCases = cloudCases.map(row => {
             const base = (typeof row.case_data === "object" && row.case_data !== null) ? row.case_data : {};
@@ -303,20 +357,25 @@ async function syncCloudCasesToLocal() {
                 case_id: row.case_id || base.case_id,
                 title: row.title || base.title || base.metadata?.title || "Fall",
                 medical_field: row.medical_field || base.medical_field || base.metadata?.medical_field || "Allgemein",
-                folder_name: row.folder_name || base.folder_name || "Allgemein"
+                folder_name: row.folder_name || base.folder_name || "Allgemein",
+                is_public: Boolean(row.is_public),
+                user_id: row.user_id,
+                is_owner: row.user_id === currentUserId,
+                updated_at: row.updated_at || base.updated_at || null
             };
         });
 
-        // In den lokalen Schlüsseln spiegeln, die typischerweise von der App genutzt werden
         localStorage.setItem("custom_cases", JSON.stringify(formattedCases));
+        lastCaseSyncAt = Date.now();
 
         window.dispatchEvent(new CustomEvent("cloudCasesSynced", { detail: { cases: formattedCases } }));
         if (typeof window.renderDashboardCases === "function") {
             window.renderDashboardCases();
-        } 
-            
+        }
     } catch (err) {
         console.error("Fehler beim Synchronisieren der Cloud-Fälle:", err);
+    } finally {
+        isSyncingCases = false;
     }
 }
 
@@ -328,21 +387,21 @@ async function syncUserDataWithCloud() {
     const userId = window.currentSession.user.id;
 
     try {
-        const xp = parseInt(localStorage.getItem("user_xp") || "0", 10);
-        const solvedCases = JSON.parse(localStorage.getItem("solved_cases") || "[]");
-        const progressData = JSON.parse(localStorage.getItem("medcheck_user_progress_v1") || "{}");
-        const specialtyProgress = JSON.parse(localStorage.getItem("medcheck_specialty_progress") || "{}");
+        const xp = parseInt(localStorage.getItem("user_xp") || "0", 10) || 0;
+        const solvedCases = safeJsonParse(localStorage.getItem("solved_cases"), []);
+        const progressData = safeJsonParse(localStorage.getItem("medcheck_user_progress_v1"), {});
+        const specialtyProgress = safeJsonParse(localStorage.getItem("medcheck_specialty_progress"), {});
         const now = new Date().toISOString();
 
         await window.supabaseClient.from("user_profiles").upsert({
             id: userId,
             xp: xp,
             solved_cases: solvedCases,
-            progress_data: { 
-                ...progressData, 
+            progress_data: {
+                ...progressData,
                 xp: xp,
                 solved_cases: solvedCases,
-                __mode_specialty: specialtyProgress 
+                __mode_specialty: specialtyProgress
             },
             updated_at: now
         });
@@ -360,44 +419,49 @@ async function syncUserDataWithCloud() {
 
 window.Cloud = {
     isLoggedIn: () => !!window.currentSession,
+    getUserRole: () => window.currentUserRole || "student",
+    isCreator: () => window.currentUserRole === "creator",
     scheduleProgressSync: () => syncUserDataWithCloud(),
     loadUserData: () => loadUserDataFromCloud(),
     syncCases: () => syncCloudCasesToLocal(),
 
-    saveCloudCase: async (caseData) => {
+    saveCloudCase: async (caseData, options = {}) => {
         if (!window.supabaseClient || !window.currentSession) {
             console.warn("Fall nicht gespeichert: Kein Nutzer eingeloggt.");
             return null;
         }
 
         const userId = window.currentSession.user.id;
-        const caseId = caseData.case_id || caseData.id;
+        const caseId = (caseData.case_id || caseData.id || "").trim();
+        if (!caseId) {
+            console.error("saveCloudCase fehlgeschlagen: case_id fehlt.");
+            return null;
+        }
+
+        const requestedPublic = typeof options.isPublic === "boolean"
+            ? options.isPublic
+            : Boolean(caseData.is_public);
+
+        // Nur Creator dürfen is_public = true setzen (zusätzlich durch RLS abgesichert)
+        const isPublic = window.Cloud.isCreator() ? requestedPublic : false;
 
         try {
-            const { data: existing } = await window.supabaseClient
-                .from("medical_cases")
-                .select("id")
-                .eq("user_id", userId)
-                .eq("case_id", caseId)
-                .maybeSingle();
-
             const payload = {
                 user_id: userId,
                 case_id: caseId,
                 title: caseData.title || caseData.metadata?.title || "Medizinischer Fall",
                 medical_field: caseData.medical_field || caseData.metadata?.medical_field || "Allgemein",
                 folder_name: caseData.folder_name || caseData.metadata?.folder_name || "Allgemein",
+                is_public: isPublic,
                 case_data: caseData,
                 updated_at: new Date().toISOString()
             };
 
-            if (existing?.id) {
-                payload.id = existing.id;
-            }
-
             const { data, error } = await window.supabaseClient
                 .from("medical_cases")
-                .upsert(payload);
+                .upsert(payload, { onConflict: "user_id,case_id" })
+                .select()
+                .single();
 
             if (error) {
                 console.error("Fehler beim Speichern in medical_cases:", error);
@@ -408,6 +472,38 @@ window.Cloud = {
             return data;
         } catch (err) {
             console.error("saveCloudCase fehlgeschlagen:", err);
+            return null;
+        }
+    },
+
+    /**
+     * Schaltet einen eigenen Fall als Creator online (isPublic = true) oder wieder auf Entwurf (false).
+     */
+    setCasePublic: async (caseId, isPublic) => {
+        if (!window.supabaseClient || !window.currentSession) return null;
+        if (!window.Cloud.isCreator()) {
+            console.warn("Nur Creator dürfen Fälle veröffentlichen.");
+            return null;
+        }
+
+        try {
+            const { data, error } = await window.supabaseClient
+                .from("medical_cases")
+                .update({
+                    is_public: Boolean(isPublic),
+                    updated_at: new Date().toISOString()
+                })
+                .eq("case_id", caseId)
+                .eq("user_id", window.currentSession.user.id)
+                .select()
+                .single();
+
+            if (error) throw error;
+
+            await syncCloudCasesToLocal();
+            return data;
+        } catch (err) {
+            console.error("Fehler beim Ändern des Veröffentlichungsstatus:", err);
             return null;
         }
     },
@@ -431,10 +527,11 @@ window.Cloud = {
     getCloudCases: async () => {
         if (!window.supabaseClient || !window.currentSession) return [];
         try {
+            // Kein .eq("user_id", ...) mehr: RLS liefert automatisch eigene + is_public=true Fälle
             const { data, error } = await window.supabaseClient
                 .from("medical_cases")
                 .select("*")
-                .eq("user_id", window.currentSession.user.id);
+                .order("updated_at", { ascending: false });
 
             if (error) throw error;
             return data || [];
