@@ -1319,6 +1319,9 @@ function initPlayerLightModeObserver() {
     observer.observe(document.body, { childList: true, subtree: true });
 }
 
+// ==========================================================================
+// 02b. MOBILE FULLSCREEN ENGINE, SYNAPSES-FIT & HORIZONTAL-SCROLL SYSTEM (V2.0)
+// ==========================================================================
 function ensureMobileResponsiveStyles() {
     if (document.getElementById('mc-mobile-responsive-css')) return;
 
@@ -1381,52 +1384,51 @@ function ensureMobileResponsiveStyles() {
            2. TABLET & MOBILE SHELL: VOLLE BILDSCHIRMNUTZUNG (<= 1024px)
            ================================================================== */
         @media (max-width: 1024px) {
-            /* Desktop-Sidebar-Breite auf Mobile/Tablet neutralisieren, damit kein leerer Rand bleibt */
             html {
                 --sidebar-width: 0px !important;
             }
 
             html, body {
                 width: 100% !important;
-                max-width: 100vw !important;
+                max-width: 100% !important;
                 min-height: 100vh !important;
                 min-height: 100dvh !important;
                 margin: 0 !important;
                 padding: 0 !important;
+                overflow-x: clip !important;
             }
 
-            /* Mehrspaltige Desktop-Layouts auf volle 1-Spalten-Breite umstellen */
+            /* Mehrspaltige Desktop-Layouts komplett auf 1 volle Spalte umstellen */
+            body,
             .app-shell,
             .app-container,
             .app-layout,
+            .app-wrapper,
             .bento-shell,
             .bento-layout,
             .bento-app,
+            .bento-wrapper,
             .bento-grid,
             .bento-dashboard-grid,
             .dashboard-layout {
                 grid-template-columns: minmax(0, 1fr) !important;
                 width: 100% !important;
-                max-width: 100vw !important;
-                min-height: 100dvh !important;
-                margin: 0 !important;
+                max-width: 100% !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
             }
 
-            /* Haupt-Workspace und alle Views auf 100 % Breite ohne Desktop-Margins */
+            /* Haupt-Workspace & alle Views auf 100 % Breite ohne Desktop-Begrenzung */
+            main,
             .main-wrapper,
             .bento-main,
+            .bento-main-content,
             .bento-center-column,
             .content-body,
-            #dashboard-view,
-            #player-view,
-            #forge-view,
-            #settings-view,
-            #depot-view,
-            #pharmacology-view,
-            #mindmap-view,
-            #duel-view,
-            #solitaire-view,
-            #friends-view,
+            [id$="-view"],
+            .player-container,
+            .challenge-wrapper,
+            .dashboard-container,
             #super-folders-wrapper,
             .cornell-wrapper,
             .player-mode-pane {
@@ -1461,10 +1463,10 @@ function ensureMobileResponsiveStyles() {
                 width: 100% !important;
                 max-width: 100% !important;
                 flex-wrap: wrap !important;
-                gap: 8px 10px !important;
+                gap: 6px 8px !important;
                 height: auto !important;
-                min-height: 52px;
-                padding: 8px 10px !important;
+                min-height: 48px;
+                padding: 6px 8px !important;
                 margin: 0 !important;
             }
 
@@ -1472,7 +1474,7 @@ function ensureMobileResponsiveStyles() {
                 min-width: 0;
             }
 
-            /* Touch-Geräte haben kein :hover -> Ordner-Aktionen immer erreichbar */
+            /* Touch-Geräte haben kein :hover -> Ordner-Aktionen immer bedienbar */
             .folder-hover-tools {
                 opacity: 1 !important;
                 visibility: visible !important;
@@ -1492,7 +1494,7 @@ function ensureMobileResponsiveStyles() {
                 justify-content: center;
             }
 
-            /* Bookshelf Studio auf Tablet/Mobile als echtes Vollbild + horizontales Kanban-Board */
+            /* Bookshelf Studio auf Tablet/Mobile als Vollbild + horizontales Kanban-Board */
             .bs-studio-window {
                 width: 100vw !important;
                 max-width: 100vw !important;
@@ -1564,23 +1566,27 @@ function ensureMobileResponsiveStyles() {
                 font-size: 16px !important;
             }
 
-            /* Minimale Außenränder für maximale Nutzfläche im Hochformat */
+            /* Volle Breite & volle Höhe ohne verschenkte Außenränder */
             .main-wrapper {
-                width: 100vw !important;
-                max-width: 100vw !important;
+                width: 100% !important;
+                max-width: 100% !important;
                 padding-top: env(safe-area-inset-top, 0px) !important;
-                padding-left: max(6px, env(safe-area-inset-left, 0px)) !important;
-                padding-right: max(6px, env(safe-area-inset-right, 0px)) !important;
-                padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+                padding-left: max(4px, env(safe-area-inset-left, 0px)) !important;
+                padding-right: max(4px, env(safe-area-inset-right, 0px)) !important;
+                padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
                 overflow-x: clip !important;
             }
 
-            .content-body {
-                padding: 6px 0 !important;
+            .content-body,
+            [id$="-view"],
+            .player-mode-pane {
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+                padding-top: 4px !important;
                 margin: 0 !important;
             }
 
-            /* Alle Karten & Panels nutzen volle Breite ohne verschenkte Außenabstände */
+            /* Alle Karten & Panels nutzen 100 % der verfügbaren Breite */
             .bento-stat-card,
             .bento-inner-box,
             .bento-lesson-table-card,
@@ -1597,7 +1603,8 @@ function ensureMobileResponsiveStyles() {
             .depot-q-card,
             .cascade-disease-container,
             .sr-topic-group,
-            .sr-card {
+            .sr-card,
+            .synapses-container {
                 width: 100% !important;
                 max-width: 100% !important;
                 min-width: 0 !important;
@@ -1605,7 +1612,7 @@ function ensureMobileResponsiveStyles() {
                 margin-right: 0 !important;
             }
 
-            /* Lange deutsche Medizinterme sauber umbrechen statt überlappen */
+            /* Lange medizinische Fachbegriffe sauber umbrechen */
             h1, h2, h3, h4,
             .case-card h3,
             .category-name-text,
@@ -1625,9 +1632,10 @@ function ensureMobileResponsiveStyles() {
                 overflow-wrap: anywhere !important;
                 word-break: break-word !important;
                 hyphens: auto;
+                -webkit-hyphens: auto;
             }
 
-            /* --- BENTO MINI-CARDS: Volle Breite im horizontalen Karussell --- */
+            /* --- BENTO MINI-CARDS: Horizontales Wisch-Karussell --- */
             #bento-mini-cards-container {
                 display: flex !important;
                 flex-wrap: nowrap !important;
@@ -1719,7 +1727,7 @@ function ensureMobileResponsiveStyles() {
                 gap: 8px !important;
             }
 
-            /* --- ÜBERORDNER & UNTERORDNER: Kompakte Paddings, kein Überlappen --- */
+            /* --- ÜBERORDNER & UNTERORDNER --- */
             .super-folder-header,
             .category-header,
             .bs-studio-folder-top {
@@ -1733,7 +1741,7 @@ function ensureMobileResponsiveStyles() {
             }
 
             .super-folder-body {
-                padding: 6px !important;
+                padding: 5px !important;
                 gap: 8px !important;
             }
 
@@ -1765,11 +1773,11 @@ function ensureMobileResponsiveStyles() {
                 gap: 5px !important;
             }
 
-            /* --- FALL-KARTEN GRID: 1 Spalte über die gesamte Breite --- */
+            /* --- FALL-KARTEN GRID: 1 Spalte über gesamte Breite --- */
             .category-cases-body {
                 grid-template-columns: minmax(0, 1fr) !important;
                 gap: 8px !important;
-                padding: 6px !important;
+                padding: 5px !important;
             }
 
             .case-card {
@@ -1797,14 +1805,18 @@ function ensureMobileResponsiveStyles() {
                 white-space: nowrap;
             }
 
-            /* --- PLAYER: CHALLENGE-TABS & STICKY BAR --- */
+            /* --- PLAYER: KEINE DOPPELTE NAV-BAR AUF MOBILE --- */
+            body:has(#mc-mobile-picker-wrap) .challenge-nav-bar {
+                display: none !important;
+            }
+
             .challenge-nav-bar {
-                display: flex !important;
+                display: flex;
                 flex-wrap: nowrap !important;
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
                 gap: 6px !important;
-                padding: 6px !important;
+                padding: 5px !important;
                 width: 100% !important;
                 max-width: 100% !important;
             }
@@ -1812,34 +1824,43 @@ function ensureMobileResponsiveStyles() {
             .challenge-tab-btn {
                 flex: 0 0 auto !important;
                 white-space: nowrap !important;
-                padding: 8px 12px !important;
-                font-size: 0.8rem !important;
+                padding: 7px 10px !important;
+                font-size: 0.78rem !important;
             }
 
             .mc-mobile-picker-wrap {
                 width: 100% !important;
                 max-width: 100% !important;
-                margin-bottom: 8px !important;
+                margin: 0 0 6px 0 !important;
+                padding: 0 !important;
             }
 
             .mc-mobile-picker-inner {
                 display: flex !important;
-                flex-wrap: wrap !important;
+                flex-wrap: nowrap !important;
                 align-items: center !important;
-                gap: 6px 8px !important;
+                gap: 8px !important;
                 width: 100%;
+                padding: 6px 8px !important;
+            }
+
+            .mc-mobile-picker-label {
+                flex: 0 0 auto !important;
+                font-size: 0.76rem !important;
+                white-space: nowrap !important;
             }
 
             .mc-mobile-picker-select {
-                flex: 1 1 180px !important;
+                flex: 1 1 auto !important;
                 min-width: 0 !important;
                 max-width: 100% !important;
+                padding: 6px 8px !important;
             }
 
             .editorial-sticky-context-bar {
                 flex-wrap: wrap !important;
                 gap: 4px 8px !important;
-                padding: 8px 10px !important;
+                padding: 6px 8px !important;
                 width: 100% !important;
                 max-width: 100% !important;
             }
@@ -1857,9 +1878,9 @@ function ensureMobileResponsiveStyles() {
                 white-space: nowrap;
             }
 
-            /* --- CORNELL NOTES: Volle Breite, Cues sauber über Notizen --- */
+            /* --- CORNELL NOTES: Volle Breite --- */
             .cornell-wrapper {
-                padding: 8px !important;
+                padding: 6px !important;
             }
 
             .cornell-grid {
@@ -1895,34 +1916,116 @@ function ensureMobileResponsiveStyles() {
                 line-height: 1.6 !important;
             }
 
-            /* --- SYNAPSEN 4x4 MATRIX: Horizontal scrollbar ohne Überlappung --- */
+            /* ==============================================================
+               SYNAPSEN 4x4 MATRIX: PASST KOMPLETT AUF DEN MOBILE-SCREEN!
+               (Kein horizontales Scrollen, alle 16 Kacheln + Buttons im Blick)
+               ============================================================== */
+            #mode-container-synapses {
+                width: 100% !important;
+                max-width: 100% !important;
+                padding: 0 !important;
+                overflow-x: hidden !important;
+            }
+
+            #mode-container-synapses .synapses-container,
             .synapses-container {
                 width: 100% !important;
                 max-width: 100% !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
-                padding: 8px !important;
+                overflow-x: hidden !important;
+                padding: 6px 4px !important;
+                margin: 0 !important;
+                border-radius: 12px !important;
             }
 
+            #mode-container-synapses h2,
+            #mode-container-synapses h3,
+            .synapses-container h2,
+            .synapses-container h3 {
+                font-size: 0.95rem !important;
+                margin: 0 0 4px 0 !important;
+                line-height: 1.25 !important;
+            }
+
+            #mode-container-synapses p,
+            .synapses-container > p,
+            .synapses-description {
+                font-size: 0.76rem !important;
+                line-height: 1.3 !important;
+                margin: 0 0 8px 0 !important;
+            }
+
+            /* Das 4x4 Kachel-Grid exakt auf 100 % Bildschirmbreite (4 gleichbreite Spalten) */
+            #mode-container-synapses .synapses-grid,
+            #mode-container-synapses #synapses-grid,
+            #mode-container-synapses .synapse-grid,
+            #mode-container-synapses .synapses-board,
+            #mode-container-synapses :has(> .synapse-tile):not(#mode-container-synapses):not(.synapses-container),
             .synapses-grid,
             #synapses-grid {
-                min-width: 520px !important;
-                gap: 8px !important;
+                display: grid !important;
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                gap: 5px !important;
+                margin: 0 !important;
+                padding: 0 !important;
             }
 
             .synapse-tile {
-                min-height: 68px !important;
+                width: 100% !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+                aspect-ratio: auto !important;
+                min-height: clamp(54px, 10.5dvh, 74px) !important;
                 height: auto !important;
-                padding: 8px 6px !important;
-                font-size: 0.78rem !important;
-                line-height: 1.25 !important;
+                padding: 5px 3px !important;
+                border-radius: 9px !important;
+                font-size: clamp(0.60rem, 2.65vw, 0.76rem) !important;
+                font-weight: 600 !important;
+                line-height: 1.15 !important;
+                letter-spacing: -0.01em !important;
                 white-space: normal !important;
                 overflow-wrap: anywhere !important;
                 word-break: break-word !important;
+                hyphens: auto !important;
+                -webkit-hyphens: auto !important;
                 display: flex !important;
                 align-items: center !important;
                 justify-content: center !important;
                 text-align: center !important;
+                overflow: hidden !important;
+            }
+
+            /* Gelöste Synapsen-Gruppen kompakt halten, damit der Rest im Bild bleibt */
+            .synapse-solved-row {
+                width: 100% !important;
+                padding: 6px 8px !important;
+                margin-bottom: 6px !important;
+                border-radius: 9px !important;
+                font-size: 0.74rem !important;
+                line-height: 1.25 !important;
+            }
+
+            /* Synapsen-Buttons (Prüfen, Mischen, Auswahl leeren, Hinweis) kompakt in einer Reihe */
+            #mode-container-synapses .synapses-controls,
+            #mode-container-synapses .synapse-controls,
+            #mode-container-synapses .synapses-actions,
+            #mode-container-synapses .challenge-actions {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                justify-content: center !important;
+                gap: 6px !important;
+                margin-top: 8px !important;
+            }
+
+            #mode-container-synapses .synapses-controls button,
+            #mode-container-synapses .synapse-controls button,
+            #mode-container-synapses .synapses-actions button,
+            #mode-container-synapses .action-btn {
+                padding: 7px 10px !important;
+                font-size: 0.78rem !important;
+                min-height: 36px !important;
             }
 
             /* --- TAXONOMIE: Horizontales Spalten-Board --- */
@@ -1963,13 +2066,13 @@ function ensureMobileResponsiveStyles() {
             .audit-step-container,
             .step-card,
             .quiz-card {
-                padding: 10px 12px !important;
+                padding: 10px 10px !important;
             }
 
             .audit-editorial-body,
             .audit-paragraph {
-                line-height: 1.7 !important;
-                font-size: 0.94rem !important;
+                line-height: 1.65 !important;
+                font-size: 0.93rem !important;
             }
 
             /* --- SOLITAIRE & MINDMAP: Volle Breite & volle Hochformat-Höhe --- */
@@ -1986,7 +2089,7 @@ function ensureMobileResponsiveStyles() {
             .mm-canvas-container {
                 width: 100% !important;
                 max-width: 100% !important;
-                min-height: calc(100dvh - 170px) !important;
+                min-height: calc(100dvh - 160px) !important;
                 touch-action: none;
             }
 
@@ -2008,8 +2111,8 @@ function ensureMobileResponsiveStyles() {
             .reveal-card,
             .mm-synapse-modal,
             .mm-modal {
-                width: calc(100vw - 16px) !important;
-                max-width: calc(100vw - 16px) !important;
+                width: calc(100vw - 12px) !important;
+                max-width: calc(100vw - 12px) !important;
                 max-height: 88dvh !important;
                 overflow-y: auto !important;
                 -webkit-overflow-scrolling: touch;
@@ -2034,18 +2137,82 @@ function ensureMobileResponsiveStyles() {
                 max-width: calc(100vw - 24px) !important;
             }
         }
+
+        /* ==================================================================
+           4. SEHR KOMPAKTE SMARTPHONES (<= 390px, z. B. iPhone SE / Mini)
+           ================================================================== */
+        @media (max-width: 390px) {
+            #mode-container-synapses .synapses-grid,
+            #mode-container-synapses #synapses-grid,
+            #mode-container-synapses .synapse-grid,
+            #mode-container-synapses .synapses-board,
+            #mode-container-synapses :has(> .synapse-tile):not(#mode-container-synapses):not(.synapses-container),
+            .synapses-grid,
+            #synapses-grid {
+                gap: 4px !important;
+            }
+
+            .synapse-tile {
+                min-height: 52px !important;
+                padding: 4px 2px !important;
+                font-size: 0.58rem !important;
+                line-height: 1.12 !important;
+            }
+        }
     `;
     document.head.appendChild(style);
 }
+
 let mobileScrollEnhanceTimer = null;
 let isEnhancingMobileScroll = false;
+
+// Passt überlange medizinische Begriffe in Synapsen-Kacheln auf Smartphones automatisch ein,
+// sodass alle 16 Kacheln ohne Überlappung und ohne Abschneiden ins Bild passen
+function fitSynapsesTilesForMobile() {
+    const tiles = document.querySelectorAll('#mode-container-synapses .synapse-tile, .synapses-container .synapse-tile');
+    if (!tiles.length) return;
+
+    const isMobile = window.innerWidth <= 768;
+
+    tiles.forEach((tile) => {
+        if (!isMobile) {
+            if (tile.dataset.mcAutoFont === 'true') {
+                tile.style.removeProperty('font-size');
+                delete tile.dataset.mcAutoFont;
+            }
+            return;
+        }
+
+        // Ausgangsgröße aus CSS messen (nur wenn Kachel sichtbar ist)
+        tile.style.removeProperty('font-size');
+        if (tile.clientWidth <= 0) return;
+
+        let fontSizePx = parseFloat(getComputedStyle(tile).fontSize) || 11;
+        let guard = 0;
+
+        while (
+            guard < 8 &&
+            fontSizePx > 8.8 &&
+            (tile.scrollWidth > tile.clientWidth + 2 || tile.scrollHeight > 88)
+        ) {
+            fontSizePx -= 0.6;
+            tile.style.setProperty('font-size', `${fontSizePx.toFixed(1)}px`, 'important');
+            tile.dataset.mcAutoFont = 'true';
+            guard++;
+        }
+    });
+}
+window.fitSynapsesTilesForMobile = fitSynapsesTilesForMobile;
 
 function refreshMobileHorizontalScrollContainers() {
     if (isEnhancingMobileScroll || !document.body) return;
     isEnhancingMobileScroll = true;
 
     try {
-        // 1. Alle rohen Tabellen in Content-Bereichen automatisch horizontal scrollbar einpacken
+        // 1. Synapsen-Kacheln exakt ins Hochformat einpassen
+        fitSynapsesTilesForMobile();
+
+        // 2. Alle rohen Tabellen in Content-Bereichen automatisch horizontal scrollbar einpacken
         const tableSelectors = [
             '.cornell-notes table',
             '.audit-step-container table',
@@ -2063,7 +2230,7 @@ function refreshMobileHorizontalScrollContainers() {
             wrap.appendChild(table);
         });
 
-        // 2. Scroll-Indikatoren für alle potenziell breiten Container aktualisieren
+        // 3. Scroll-Indikatoren für breit angelegte Container aktualisieren (OHNE Synapses!)
         const scrollTargets = document.querySelectorAll([
             '.mc-hscroll-wrap',
             '.bento-lesson-table-card',
@@ -2071,7 +2238,6 @@ function refreshMobileHorizontalScrollContainers() {
             '.challenge-nav-bar',
             '.specialty-filter-chips-row',
             '.dashboard-quick-folder-btns',
-            '.synapses-container',
             '.cat-columns-container',
             '.cat-board',
             '.bs-studio-board',
@@ -2111,7 +2277,7 @@ function initMobileHorizontalScrollEnhancer() {
         const obs = new MutationObserver(() => {
             if (isEnhancingMobileScroll) return;
             clearTimeout(mobileScrollEnhanceTimer);
-            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 140);
+            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 120);
         });
         obs.observe(document.body, { childList: true, subtree: true });
     }
@@ -2120,14 +2286,13 @@ function initMobileHorizontalScrollEnhancer() {
         window._mcMobileScrollResizeBound = true;
         const onResize = () => {
             clearTimeout(mobileScrollEnhanceTimer);
-            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 120);
+            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 100);
         };
         window.addEventListener('resize', onResize, { passive: true });
         window.addEventListener('orientationchange', onResize, { passive: true });
     }
 }
 window.refreshMobileHorizontalScrollContainers = refreshMobileHorizontalScrollContainers;
-
 // ==========================================================================
 // 03. PROGRESS MANAGER & PERSISTENCE (LOCALSTORAGE)
 // ==========================================================================
@@ -3999,8 +4164,11 @@ window.switchPlayerMode = function(mode) {
     if (mode === 'flashcards' && typeof window.renderFlashcards === 'function') {
         window.renderFlashcards();
     }
-};
 
+    if (typeof window.refreshMobileHorizontalScrollContainers === 'function') {
+        requestAnimationFrame(() => window.refreshMobileHorizontalScrollContainers());
+    }
+};
 window.showTutorHint = function(taskKey) {
     if (!activeCaseData || !activeCaseData.extra_tasks) return;
     let hint = "Kein spezifischer Hinweis hinterlegt.";
