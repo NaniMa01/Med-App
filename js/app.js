@@ -1319,9 +1319,6 @@ function initPlayerLightModeObserver() {
     observer.observe(document.body, { childList: true, subtree: true });
 }
 
-// ==========================================================================
-// 02b. MOBILE RESPONSIVE LAYOUT ENGINE & HORIZONTAL-SCROLL SYSTEM (V1.0)
-// ==========================================================================
 function ensureMobileResponsiveStyles() {
     if (document.getElementById('mc-mobile-responsive-css')) return;
 
@@ -1336,6 +1333,7 @@ function ensureMobileResponsiveStyles() {
         }
 
         html, body {
+            width: 100%;
             max-width: 100%;
             overflow-x: clip;
             -webkit-text-size-adjust: 100%;
@@ -1366,7 +1364,7 @@ function ensureMobileResponsiveStyles() {
             border-collapse: collapse;
         }
 
-        /* Dezenter Hinweis-Badge, wenn ein Container horizontal scrollbar ist */
+        /* Dezenter Hinweis-Schatten, wenn ein Container horizontal scrollbar ist */
         .mc-can-scroll-x {
             position: relative;
             background-image: linear-gradient(to left, rgba(56, 189, 248, 0.14), transparent 22px);
@@ -1379,45 +1377,102 @@ function ensureMobileResponsiveStyles() {
             background-image: none;
         }
 
-        .mc-hscroll-hint {
-            display: none;
-            font-size: 0.68rem;
-            font-weight: 600;
-            color: var(--text-muted, #94a3b8);
-            text-align: right;
-            margin: 2px 2px 4px;
-            letter-spacing: 0.02em;
-            user-select: none;
-        }
-
         /* ==================================================================
-           2. TABLET & MOBILE DRAWER (<= 1024px)
+           2. TABLET & MOBILE SHELL: VOLLE BILDSCHIRMNUTZUNG (<= 1024px)
            ================================================================== */
         @media (max-width: 1024px) {
+            /* Desktop-Sidebar-Breite auf Mobile/Tablet neutralisieren, damit kein leerer Rand bleibt */
+            html {
+                --sidebar-width: 0px !important;
+            }
+
+            html, body {
+                width: 100% !important;
+                max-width: 100vw !important;
+                min-height: 100vh !important;
+                min-height: 100dvh !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+
+            /* Mehrspaltige Desktop-Layouts auf volle 1-Spalten-Breite umstellen */
+            .app-shell,
+            .app-container,
+            .app-layout,
+            .bento-shell,
+            .bento-layout,
+            .bento-app,
+            .bento-grid,
+            .bento-dashboard-grid,
+            .dashboard-layout {
+                grid-template-columns: minmax(0, 1fr) !important;
+                width: 100% !important;
+                max-width: 100vw !important;
+                min-height: 100dvh !important;
+                margin: 0 !important;
+            }
+
+            /* Haupt-Workspace und alle Views auf 100 % Breite ohne Desktop-Margins */
+            .main-wrapper,
+            .bento-main,
+            .bento-center-column,
+            .content-body,
+            #dashboard-view,
+            #player-view,
+            #forge-view,
+            #settings-view,
+            #depot-view,
+            #pharmacology-view,
+            #mindmap-view,
+            #duel-view,
+            #solitaire-view,
+            #friends-view,
+            #super-folders-wrapper,
+            .cornell-wrapper,
+            .player-mode-pane {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
+                flex: 1 1 100% !important;
+            }
+
+            .main-wrapper {
+                min-height: 100vh !important;
+                min-height: 100dvh !important;
+            }
+
+            /* Slide-out Drawer behalten eigene Breite trotz --sidebar-width: 0px */
             .bento-left-sidebar,
             sidebar,
+            .sidebar,
             .bento-right-sidebar {
-                height: 100vh;
-                height: 100dvh;
-                max-width: min(88vw, 340px) !important;
+                width: min(86vw, 330px) !important;
+                max-width: min(86vw, 330px) !important;
+                height: 100vh !important;
+                height: 100dvh !important;
                 overflow-y: auto;
                 -webkit-overflow-scrolling: touch;
                 padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
             }
 
             .bento-topbar {
+                width: 100% !important;
+                max-width: 100% !important;
                 flex-wrap: wrap !important;
                 gap: 8px 10px !important;
                 height: auto !important;
-                min-height: 54px;
-                padding: 10px 12px !important;
+                min-height: 52px;
+                padding: 8px 10px !important;
+                margin: 0 !important;
             }
 
             .bento-topbar > * {
                 min-width: 0;
             }
 
-            /* Touch-Geräte haben kein :hover -> Ordner-Aktionen immer erreichbar halten */
+            /* Touch-Geräte haben kein :hover -> Ordner-Aktionen immer erreichbar */
             .folder-hover-tools {
                 opacity: 1 !important;
                 visibility: visible !important;
@@ -1437,7 +1492,7 @@ function ensureMobileResponsiveStyles() {
                 justify-content: center;
             }
 
-            /* Bookshelf Studio auf Tablet/Mobile als horizontales Kanban-Board */
+            /* Bookshelf Studio auf Tablet/Mobile als echtes Vollbild + horizontales Kanban-Board */
             .bs-studio-window {
                 width: 100vw !important;
                 max-width: 100vw !important;
@@ -1453,8 +1508,8 @@ function ensureMobileResponsiveStyles() {
             .bs-studio-header {
                 flex-direction: column !important;
                 align-items: stretch !important;
-                gap: 10px !important;
-                padding: 12px 14px !important;
+                gap: 8px !important;
+                padding: 10px 12px !important;
             }
 
             .bs-studio-actions {
@@ -1484,27 +1539,24 @@ function ensureMobileResponsiveStyles() {
                 overflow-y: auto !important;
                 -webkit-overflow-scrolling: touch;
                 scroll-snap-type: x proximity;
-                gap: 12px !important;
-                padding: 12px !important;
+                gap: 10px !important;
+                padding: 10px !important;
                 align-items: flex-start !important;
+                flex: 1 1 auto !important;
             }
 
             .bs-studio-column {
-                flex: 0 0 min(84vw, 330px) !important;
-                min-width: min(84vw, 330px) !important;
-                max-width: 330px !important;
+                flex: 0 0 min(88vw, 340px) !important;
+                min-width: min(88vw, 340px) !important;
+                max-width: 340px !important;
                 scroll-snap-align: start;
             }
         }
 
         /* ==================================================================
-           3. SMARTPHONE-OPTIMIERUNG (<= 768px)
+           3. SMARTPHONE HOCHFORMAT: EDGE-TO-EDGE FULLSCREEN (<= 768px)
            ================================================================== */
         @media (max-width: 768px) {
-            .mc-hscroll-hint {
-                display: block;
-            }
-
             /* Kein iOS Safari Auto-Zoom beim Tippen in Eingabefelder */
             input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
             select,
@@ -1512,14 +1564,45 @@ function ensureMobileResponsiveStyles() {
                 font-size: 16px !important;
             }
 
-            /* Hauptbereich sauber begrenzen */
+            /* Minimale Außenränder für maximale Nutzfläche im Hochformat */
             .main-wrapper {
-                width: 100% !important;
+                width: 100vw !important;
                 max-width: 100vw !important;
-                padding-left: 10px !important;
-                padding-right: 10px !important;
-                padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
-                overflow-x: clip;
+                padding-top: env(safe-area-inset-top, 0px) !important;
+                padding-left: max(6px, env(safe-area-inset-left, 0px)) !important;
+                padding-right: max(6px, env(safe-area-inset-right, 0px)) !important;
+                padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)) !important;
+                overflow-x: clip !important;
+            }
+
+            .content-body {
+                padding: 6px 0 !important;
+                margin: 0 !important;
+            }
+
+            /* Alle Karten & Panels nutzen volle Breite ohne verschenkte Außenabstände */
+            .bento-stat-card,
+            .bento-inner-box,
+            .bento-lesson-table-card,
+            .super-folder,
+            .category-folder,
+            .case-card,
+            .specialty-super-filter-bar,
+            .specialty-card,
+            .cornell-wrapper,
+            .audit-step-container,
+            .step-card,
+            .quiz-card,
+            .depot-card,
+            .depot-q-card,
+            .cascade-disease-container,
+            .sr-topic-group,
+            .sr-card {
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                margin-left: 0 !important;
+                margin-right: 0 !important;
             }
 
             /* Lange deutsche Medizinterme sauber umbrechen statt überlappen */
@@ -1544,22 +1627,23 @@ function ensureMobileResponsiveStyles() {
                 hyphens: auto;
             }
 
-            /* --- BENTO MINI-CARDS: Horizontales Wisch-Karussell --- */
+            /* --- BENTO MINI-CARDS: Volle Breite im horizontalen Karussell --- */
             #bento-mini-cards-container {
                 display: flex !important;
                 flex-wrap: nowrap !important;
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
                 scroll-snap-type: x proximity;
-                gap: 10px !important;
-                padding: 2px 2px 8px !important;
+                gap: 8px !important;
+                padding: 2px 0 8px !important;
+                width: 100% !important;
                 max-width: 100% !important;
             }
 
             #bento-mini-cards-container .bento-mini-card {
-                flex: 0 0 225px !important;
-                min-width: 225px !important;
-                max-width: 250px !important;
+                flex: 0 0 74vw !important;
+                min-width: 215px !important;
+                max-width: 270px !important;
                 scroll-snap-align: start;
             }
 
@@ -1576,10 +1660,9 @@ function ensureMobileResponsiveStyles() {
 
             /* --- BENTO "YOUR LESSON" TABELLE: Horizontal scrollbar --- */
             .bento-lesson-table-card {
-                max-width: 100% !important;
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
-                padding: 12px !important;
+                padding: 10px !important;
             }
 
             .bento-lesson-table-card table {
@@ -1588,12 +1671,12 @@ function ensureMobileResponsiveStyles() {
             }
 
             .bento-table-desc {
-                max-width: 210px;
+                max-width: 220px;
                 white-space: normal !important;
                 line-height: 1.3;
             }
 
-            /* --- MONATS-CHART: Keine überlappenden Datums-Labels --- */
+            /* --- MONATS-CHART: Kompakte Achsen ohne Überlappung --- */
             #bento-activity-bars,
             #bento-chart-x-axis {
                 gap: 4px !important;
@@ -1604,7 +1687,7 @@ function ensureMobileResponsiveStyles() {
                 white-space: nowrap;
             }
 
-            /* --- DASHBOARD TOOL-LEISTEN & SUCH-PILLS: Horizontal scrollbar --- */
+            /* --- TOOL-LEISTEN & FILTER-CHIPS: Horizontal scrollbar --- */
             .dashboard-quick-folder-btns,
             .specialty-filter-chips-row,
             .specialty-filter-actions,
@@ -1614,8 +1697,9 @@ function ensureMobileResponsiveStyles() {
                 flex-wrap: nowrap !important;
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
-                gap: 8px !important;
+                gap: 6px !important;
                 padding-bottom: 6px !important;
+                width: 100% !important;
                 max-width: 100% !important;
                 align-items: center;
             }
@@ -1635,7 +1719,7 @@ function ensureMobileResponsiveStyles() {
                 gap: 8px !important;
             }
 
-            /* --- ÜBERORDNER & UNTERORDNER HEADER: Kein Überlappen --- */
+            /* --- ÜBERORDNER & UNTERORDNER: Kompakte Paddings, kein Überlappen --- */
             .super-folder-header,
             .category-header,
             .bs-studio-folder-top {
@@ -1643,15 +1727,20 @@ function ensureMobileResponsiveStyles() {
                 flex-wrap: wrap !important;
                 align-items: center !important;
                 gap: 6px 8px !important;
-                padding: 10px 12px !important;
+                padding: 9px 10px !important;
                 height: auto !important;
                 min-height: 44px;
+            }
+
+            .super-folder-body {
+                padding: 6px !important;
+                gap: 8px !important;
             }
 
             .super-folder-title,
             .category-title-wrap,
             .bs-studio-folder-title-wrap {
-                flex: 1 1 170px !important;
+                flex: 1 1 160px !important;
                 min-width: 0 !important;
                 display: flex !important;
                 align-items: center !important;
@@ -1673,26 +1762,24 @@ function ensureMobileResponsiveStyles() {
                 margin-left: auto !important;
                 display: flex !important;
                 align-items: center !important;
-                gap: 6px !important;
+                gap: 5px !important;
             }
 
-            /* --- FALL-KARTEN GRID: 1 Spalte, sauberes Spacing --- */
+            /* --- FALL-KARTEN GRID: 1 Spalte über die gesamte Breite --- */
             .category-cases-body {
                 grid-template-columns: minmax(0, 1fr) !important;
-                gap: 10px !important;
-                padding: 10px !important;
+                gap: 8px !important;
+                padding: 6px !important;
             }
 
             .case-card {
-                min-width: 0 !important;
-                max-width: 100% !important;
-                padding: 12px !important;
+                padding: 10px 12px !important;
             }
 
             .case-card h3 {
                 font-size: 0.94rem !important;
                 line-height: 1.35 !important;
-                margin: 8px 0 !important;
+                margin: 6px 0 !important;
             }
 
             .case-card-top,
@@ -1718,6 +1805,7 @@ function ensureMobileResponsiveStyles() {
                 -webkit-overflow-scrolling: touch;
                 gap: 6px !important;
                 padding: 6px !important;
+                width: 100% !important;
                 max-width: 100% !important;
             }
 
@@ -1731,14 +1819,14 @@ function ensureMobileResponsiveStyles() {
             .mc-mobile-picker-wrap {
                 width: 100% !important;
                 max-width: 100% !important;
-                margin-bottom: 10px !important;
+                margin-bottom: 8px !important;
             }
 
             .mc-mobile-picker-inner {
                 display: flex !important;
                 flex-wrap: wrap !important;
                 align-items: center !important;
-                gap: 6px 10px !important;
+                gap: 6px 8px !important;
                 width: 100%;
             }
 
@@ -1750,8 +1838,9 @@ function ensureMobileResponsiveStyles() {
 
             .editorial-sticky-context-bar {
                 flex-wrap: wrap !important;
-                gap: 4px 10px !important;
-                padding: 8px 12px !important;
+                gap: 4px 8px !important;
+                padding: 8px 10px !important;
+                width: 100% !important;
                 max-width: 100% !important;
             }
 
@@ -1768,13 +1857,17 @@ function ensureMobileResponsiveStyles() {
                 white-space: nowrap;
             }
 
-            /* --- CORNELL NOTES: Untereinander statt gequetscht --- */
+            /* --- CORNELL NOTES: Volle Breite, Cues sauber über Notizen --- */
+            .cornell-wrapper {
+                padding: 8px !important;
+            }
+
             .cornell-grid {
                 display: flex !important;
                 flex-direction: column !important;
                 grid-template-columns: minmax(0, 1fr) !important;
-                gap: 10px !important;
-                padding: 12px !important;
+                gap: 8px !important;
+                padding: 10px !important;
             }
 
             .cornell-cues {
@@ -1783,7 +1876,7 @@ function ensureMobileResponsiveStyles() {
                 border-right: none !important;
                 border-bottom: 1px solid var(--card-border, rgba(148, 163, 184, 0.25)) !important;
                 padding-right: 0 !important;
-                padding-bottom: 10px !important;
+                padding-bottom: 8px !important;
                 display: flex !important;
                 flex-wrap: wrap !important;
                 gap: 6px !important;
@@ -1802,12 +1895,13 @@ function ensureMobileResponsiveStyles() {
                 line-height: 1.6 !important;
             }
 
-            /* --- SYNAPSEN 4x4 MATRIX: Horizontal scrollbar ohne Text-Überlappung --- */
+            /* --- SYNAPSEN 4x4 MATRIX: Horizontal scrollbar ohne Überlappung --- */
             .synapses-container {
+                width: 100% !important;
                 max-width: 100% !important;
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
-                padding: 10px !important;
+                padding: 8px !important;
             }
 
             .synapses-grid,
@@ -1831,7 +1925,7 @@ function ensureMobileResponsiveStyles() {
                 text-align: center !important;
             }
 
-            /* --- TAXONOMIE (KATEGORISIERUNG): Horizontales Spalten-Board --- */
+            /* --- TAXONOMIE: Horizontales Spalten-Board --- */
             .cat-columns-container,
             .cat-board,
             .categorization-columns {
@@ -1840,13 +1934,15 @@ function ensureMobileResponsiveStyles() {
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
                 scroll-snap-type: x proximity;
-                gap: 10px !important;
+                gap: 8px !important;
                 padding-bottom: 8px !important;
+                width: 100% !important;
             }
 
             .cat-column {
-                flex: 0 0 240px !important;
+                flex: 0 0 78vw !important;
                 min-width: 230px !important;
+                max-width: 300px !important;
                 scroll-snap-align: start;
             }
 
@@ -1865,8 +1961,9 @@ function ensureMobileResponsiveStyles() {
             }
 
             .audit-step-container,
-            .step-card {
-                padding: 12px !important;
+            .step-card,
+            .quiz-card {
+                padding: 10px 12px !important;
             }
 
             .audit-editorial-body,
@@ -1875,10 +1972,11 @@ function ensureMobileResponsiveStyles() {
                 font-size: 0.94rem !important;
             }
 
-            /* --- SOLITAIRE & MINDMAP: Sauberes horizontales Scrollen --- */
+            /* --- SOLITAIRE & MINDMAP: Volle Breite & volle Hochformat-Höhe --- */
             .sol-game-wrapper,
             .sol-tableau-row,
             .sol-foundations-row {
+                width: 100% !important;
                 max-width: 100% !important;
                 overflow-x: auto !important;
                 -webkit-overflow-scrolling: touch;
@@ -1886,39 +1984,36 @@ function ensureMobileResponsiveStyles() {
 
             #mm-canvas-viewport,
             .mm-canvas-container {
+                width: 100% !important;
                 max-width: 100% !important;
-                min-height: 56vh !important;
+                min-height: calc(100dvh - 170px) !important;
                 touch-action: none;
             }
 
-            /* --- LERN-DEPOT: 1 Spalte + volle Kartenbreite --- */
+            /* --- LERN-DEPOT: 1 Spalte über die gesamte Breite --- */
             #depot-items-container {
                 grid-template-columns: minmax(0, 1fr) !important;
-                gap: 10px !important;
+                gap: 8px !important;
+                width: 100% !important;
             }
 
-            .depot-card-meta {
-                flex-wrap: wrap !important;
-                gap: 6px !important;
-            }
-
+            .depot-card-meta,
             .depot-card-actions {
                 flex-wrap: wrap !important;
                 gap: 6px !important;
             }
 
-            /* --- MODALS, DIALOGE & LANDSCAPE-FAB: Immer vollständig sichtbar --- */
+            /* --- MODALS, DIALOGE & LANDSCAPE-FAB --- */
             .mc-dialog-card,
             .reveal-card,
             .mm-synapse-modal,
             .mm-modal {
-                width: calc(100vw - 24px) !important;
-                max-width: calc(100vw - 24px) !important;
-                max-height: 86vh !important;
-                max-height: 86dvh !important;
+                width: calc(100vw - 16px) !important;
+                max-width: calc(100vw - 16px) !important;
+                max-height: 88dvh !important;
                 overflow-y: auto !important;
                 -webkit-overflow-scrolling: touch;
-                padding: 16px !important;
+                padding: 14px !important;
             }
 
             .mc-dialog-actions {
@@ -1928,137 +2023,20 @@ function ensureMobileResponsiveStyles() {
             }
 
             .landscape-fab-container {
-                bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
-                right: 14px !important;
+                bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+                right: 12px !important;
             }
 
             .landscape-fab-menu {
                 max-height: 62dvh !important;
                 overflow-y: auto !important;
                 -webkit-overflow-scrolling: touch;
-                max-width: calc(100vw - 32px) !important;
-            }
-        }
-
-        /* ==================================================================
-           4. SEHR KOMPAKTE SMARTPHONES (<= 400px, z. B. iPhone SE / Mini)
-           ================================================================== */
-        @media (max-width: 400px) {
-            .main-wrapper {
-                padding-left: 8px !important;
-                padding-right: 8px !important;
-            }
-
-            .super-folder-header,
-            .category-header {
-                padding: 8px 10px !important;
-            }
-
-            .bento-stat-card,
-            .bento-inner-box {
-                padding: 10px !important;
-            }
-
-            #bento-mini-cards-container .bento-mini-card {
-                flex: 0 0 205px !important;
-                min-width: 205px !important;
+                max-width: calc(100vw - 24px) !important;
             }
         }
     `;
     document.head.appendChild(style);
 }
-
-let mobileScrollEnhanceTimer = null;
-let isEnhancingMobileScroll = false;
-
-function refreshMobileHorizontalScrollContainers() {
-    if (isEnhancingMobileScroll || !document.body) return;
-    isEnhancingMobileScroll = true;
-
-    try {
-        // 1. Alle rohen Tabellen in Content-Bereichen automatisch horizontal scrollbar einpacken
-        const tableSelectors = [
-            '.cornell-notes table',
-            '.audit-step-container table',
-            '.bento-lesson-table-card table',
-            '.pharma-card table',
-            '.osce-card table',
-            '.depot-card table'
-        ].join(', ');
-
-        document.querySelectorAll(tableSelectors).forEach((table) => {
-            if (table.closest('.mc-hscroll-wrap')) return;
-            const wrap = document.createElement('div');
-            wrap.className = 'mc-hscroll-wrap';
-            table.parentNode.insertBefore(wrap, table);
-            wrap.appendChild(table);
-        });
-
-        // 2. Scroll-Indikatoren für alle potenziell breiten Container aktualisieren
-        const scrollTargets = document.querySelectorAll([
-            '.mc-hscroll-wrap',
-            '.bento-lesson-table-card',
-            '#bento-mini-cards-container',
-            '.challenge-nav-bar',
-            '.specialty-filter-chips-row',
-            '.dashboard-quick-folder-btns',
-            '.synapses-container',
-            '.cat-columns-container',
-            '.cat-board',
-            '.bs-studio-board',
-            '.sol-game-wrapper'
-        ].join(', '));
-
-        scrollTargets.forEach((el) => {
-            const canScroll = (el.scrollWidth - el.clientWidth) > 8;
-            el.classList.toggle('mc-can-scroll-x', canScroll);
-
-            if (canScroll && el.dataset.mcHscrollBound !== 'true') {
-                el.dataset.mcHscrollBound = 'true';
-                el.addEventListener('scroll', () => {
-                    const atEnd = (el.scrollLeft + el.clientWidth) >= (el.scrollWidth - 6);
-                    el.classList.toggle('mc-scrolled-end', atEnd);
-                }, { passive: true });
-            }
-
-            if (canScroll) {
-                const atEnd = (el.scrollLeft + el.clientWidth) >= (el.scrollWidth - 6);
-                el.classList.toggle('mc-scrolled-end', atEnd);
-            } else {
-                el.classList.remove('mc-scrolled-end');
-            }
-        });
-    } finally {
-        isEnhancingMobileScroll = false;
-    }
-}
-
-function initMobileHorizontalScrollEnhancer() {
-    ensureMobileResponsiveStyles();
-    refreshMobileHorizontalScrollContainers();
-
-    if (typeof MutationObserver !== 'undefined' && document.body && !window._mcMobileScrollObserverBound) {
-        window._mcMobileScrollObserverBound = true;
-        const obs = new MutationObserver(() => {
-            if (isEnhancingMobileScroll) return;
-            clearTimeout(mobileScrollEnhanceTimer);
-            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 140);
-        });
-        obs.observe(document.body, { childList: true, subtree: true });
-    }
-
-    if (!window._mcMobileScrollResizeBound) {
-        window._mcMobileScrollResizeBound = true;
-        const onResize = () => {
-            clearTimeout(mobileScrollEnhanceTimer);
-            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 120);
-        };
-        window.addEventListener('resize', onResize, { passive: true });
-        window.addEventListener('orientationchange', onResize, { passive: true });
-    }
-}
-window.refreshMobileHorizontalScrollContainers = refreshMobileHorizontalScrollContainers;
-
 // ==========================================================================
 // 03. PROGRESS MANAGER & PERSISTENCE (LOCALSTORAGE)
 // ==========================================================================
@@ -3958,12 +3936,17 @@ const MIN_SIDEBAR_WIDTH = 200;
 const MAX_SIDEBAR_WIDTH = 500;
 
 function setSidebarWidth(widthPx) {
+    if (window.innerWidth <= 1024) {
+        document.documentElement.style.removeProperty('--sidebar-width');
+        return;
+    }
     const clamped = Math.max(MIN_SIDEBAR_WIDTH, Math.min(MAX_SIDEBAR_WIDTH, widthPx));
     document.documentElement.style.setProperty('--sidebar-width', `${clamped}px`);
     localStorage.setItem(SIDEBAR_STORAGE_KEY, clamped.toString());
 }
 
 function stepSidebarWidth(deltaPx) {
+    if (window.innerWidth <= 1024) return;
     const current = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-width')) || 260;
     setSidebarWidth(current + deltaPx);
 }
@@ -3974,13 +3957,23 @@ function initSidebarResizer() {
     if (!resizer || resizer.dataset.bound === 'true') return;
     resizer.dataset.bound = 'true';
 
-    const savedWidth = localStorage.getItem(SIDEBAR_STORAGE_KEY);
-    if (savedWidth) setSidebarWidth(parseInt(savedWidth, 10));
+    const syncSidebarWidthForViewport = () => {
+        if (window.innerWidth <= 1024) {
+            document.documentElement.style.removeProperty('--sidebar-width');
+        } else {
+            const savedWidth = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+            if (savedWidth) setSidebarWidth(parseInt(savedWidth, 10));
+        }
+    };
+
+    syncSidebarWidthForViewport();
+    window.addEventListener('resize', syncSidebarWidthForViewport, { passive: true });
+    window.addEventListener('orientationchange', syncSidebarWidthForViewport, { passive: true });
 
     let isResizing = false;
 
     resizer.addEventListener('mousedown', (e) => {
-        if (e.target.tagName === 'BUTTON') return;
+        if (window.innerWidth <= 1024 || e.target.tagName === 'BUTTON') return;
         isResizing = true;
         document.body.classList.add('is-resizing');
         e.preventDefault();
@@ -3998,7 +3991,6 @@ function initSidebarResizer() {
         }
     });
 }
-
 // ==========================================================================
 // 09. STATS, XP-SYSTEM & SKILL-TRACKING
 // ==========================================================================
