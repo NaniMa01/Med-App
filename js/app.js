@@ -1,7 +1,155 @@
 /* ==========================================================================
    MEDCHECK – CORE APPLICATION ENGINE (js/app.js)
    ==========================================================================
-   INHALTSVERZEICHNIS:
+   INHALTSVERZEICHNIS:async function moveCaseToSuperFolder(caseId, targetSuperTitle) {
+    if (!caseId || !targetSuperTitle) return;
+    const allCases = window.getRegisteredCases
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getRawCustomCases()].filter(Boolean);
+    const targetCase = allCases.find(c => (c.case_id || c.id) === caseId);
+    if (!targetCase) return;
+
+    const currentFolder = (targetCase.folder_name || targetCase.metadata?.medical_field || 'Allgemein').trim();
+
+    let destinationSubfolder = currentFolder;
+    if (currentFolder.toLowerCase() === 'allgemein') {
+        destinationSubfolder = targetSuperTitle;
+    }
+
+    unmarkFolderAsDeleted(destinationSubfolder);
+
+    const mapping = typeof getFolderSuperMapping === 'function' ? getFolderSuperMapping() : {};
+    mapping[destinationSubfolder] = targetSuperTitle;
+    if (typeof saveFolderSuperMapping === 'function') saveFolderSuperMapping(mapping);
+
+    if (typeof superFolderStates !== 'undefined') superFolderStates[targetSuperTitle] = true;
+    if (typeof bookshelfSuperFolderState !== 'undefined') bookshelfSuperFolderState[targetSuperTitle] = true;
+    if (typeof openFolders !== 'undefined') openFolders[destinationSubfolder] = true;
+    if (typeof bookshelfFolderState !== 'undefined') bookshelfFolderState[destinationSubfolder] = true;
+
+    await window.moveCaseToFolder(caseId, destinationSubfolder);
+}
+
+window.deleteCaseById = async function(caseId) {
+    if (!caseId) return;
+
+    if (typeof BUILTIN_DEMO_CASE !== 'undefined' && caseId === BUILTIN_DEMO_CASE.case_id) {
+        alert('Der integrierte System-Demofall kann nicht gelöscht werden.');
+        return;
+    }
+
+    const allCases = window.getRegisteredCases
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getRawCustomCases()];
+
+    const targetCase = allCases.find(c => (c.case_id || c.id) === caseId);
+    const title = targetCase?.metadata?.title || targetCase?.title || caseId;
+    const isPublicCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(caseId));
+    const isPrivateCloudCase = !!(window.privateCloudCaseIds && window.privateCloudCaseIds.has(caseId));
+    const isCurrentUserCreator = isCreatorUser();
+
+    const confirmMsg = isPublicCloudCase
+        ? `Möchtest du den Online-Fall „${title}“ für dich ausblenden?`
+        : `Möchtest du deinen Fall „${title}“ (${caseId}) wirklich löschen?\n\nDein Lernfortschritt für diesen Fall wird dabei ebenfalls zurückgesetzt.`;
+
+    if (!window.confirm(confirmMsg)) return;
+
+    const sb = getActiveSupabaseClient();
+
+    if (isPublicCloudCase && isCurrentUserCreator) {
+        const alsoUnpublish = window.confirm(
+            `Creator-Option: Dieser Fall ist in der Supabase-Cloud für alle veröffentlicht.\n\nSoll „${title}“ AUCH komplett aus der Online-Bibliothek für alle User gelöscht werden?\n(Klicke „Abbrechen“, um ihn nur für dich auszublenden.)`
+        );
+        if (alsoUnpublish && sb) {
+            try {
+                const { error } = await sb.from('cases').delete().eq('case_id', caseId);
+                if (error) throw error;
+                if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
+            } catch (err) {
+                console.error('Fehler beim Löschen aus der Cloud:', err);
+                alert(`Cloud-Löschung fehlgeschlagen: ${err.message}`);
+            }
+        } else {
+            addHiddenCloudCaseId(caseId);
+        }
+    } else if (isPublicCloudCase) {
+        addHiddenCloudCaseId(caseId);
+    }
+
+    // Eigenen privaten Cloud-Fall auch in medical_cases löschen (Sync über alle Geräte)
+    if (isPrivateCloudCase && sb && window.currentSessionUser?.id) {
+        try {
+            const { error } = await sb
+                .from('medical_cases')
+                .delete()
+                .eq('user_id', window.currentSessionUser.id)
+                .eq('case_id', caseId);
+            if (error) {
+                console.warn('Privates Cloud-Löschen fehlgeschlagen:', error.message);
+            } else if (window.privateCloudCaseIds instanceof Set) {
+                window.privateCloudCaseIds.delete(caseId);
+            }
+        } catch (err) {
+            console.warn('Fehler beim Löschen aus medical_cases:', err);
+        }
+    }
+
+    const customCases = getRawCustomCases().filter(c => (c.case_id || c.id) !== caseId);
+    saveRawCustomCases(customCases);
+
+    if (typeof ProgressManager !== 'undefined' && ProgressManager && typeof ProgressManager.resetEntireCase === 'function') {
+        ProgressManager.resetEntireCase(caseId);
+    }
+
+    if (typeof activeCaseData !== 'undefined' && activeCaseData && (activeCaseData.case_id === caseId || activeCaseData.id === caseId)) {
+        activeCaseData = null;
+        window.activeCaseData = null;
+        const playerView = document.getElementById('player-view');
+        if (playerView && playerView.style.display !== 'none') {
+            if (typeof window.switchTab === 'function') window.switchTab('dashboard', document.querySelectorAll('.nav-item')[0]);
+        }
+    }
+
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(14);
+
+    if (typeof renderDashboardCases === 'function') renderDashboardCases();
+    if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
+    if (typeof window.renderSpecialtyHub === 'function') window.renderSpecialtyHub();
+    if (window.SpacedRepetitionEngine && typeof window.SpacedRepetitionEngine.renderDashboardWidget === 'function') {
+        const currentFilter = document.getElementById('sr-folder-filter')?.value || 'ALL';
+        window.SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', currentFilter);
+    }
+    if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
+};
+
+// ==========================================================================
+// 08. ALLGEMEINE UI-UTILS, NAVIGATION & SIDEBAR-RESIZER
+// ==========================================================================
+window.triggerHaptic = function(ms = 8) {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try { navigator.vibrate(ms); } catch (_e) {}
+    }
+};
+
+window.toggleSidebar = function() {
+    const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar');
+    const overlay = document.querySelector('.sidebar-overlay');
+
+    // Falls auf Mobile das rechte Statistik-Panel offen war, dieses zuerst schließen
+    if (document.body.classList.contains('bento-right-force-open')) {
+        document.body.classList.remove('bento-right-force-open');
+        if (sidebar && !sidebar.classList.contains('open')) {
+            if (overlay) overlay.classList.remove('active');
+            window.triggerHaptic(6);
+            return;
+        }
+    }
+
+    if (sidebar) sidebar.classList.toggle('open');
+    const isAnyOpen = (sidebar && sidebar.classList.contains('open')) || document.body.classList.contains('bento-right-force-open');
+    if (overlay) overlay.classList.toggle('active', isAnyOpen);
+    window.triggerHaptic(6);
+};
    01. GLOBALE STATES, KONSTANTEN & BUILT-IN DEMO CASE
    02. THEME ENGINE & LIGHT-MODE INLINE-SANITIZER
    03. PROGRESS MANAGER & PERSISTENCE (LOCALSTORAGE)
@@ -2825,130 +2973,6 @@ window.deleteFolder = async function(folderName, caseCount = 0) {
     if (typeof syncModifiedCasesToSupabase === 'function') await syncModifiedCasesToSupabase(modifiedCases);
 };
 
-window.moveCaseToFolder = async function(caseId, targetFolder) {
-    if (!caseId || !targetFolder || isSystemOrSolitaireCloudRow(caseId)) return;
-    const cleanFolder = targetFolder.trim();
-
-    unmarkFolderAsDeleted(cleanFolder);
-    removeHiddenCloudCaseId(caseId);
-    if (typeof setCaseFolderOverride === 'function') setCaseFolderOverride(caseId, cleanFolder);
-
-    let customCases = getRawCustomCases();
-    let targetCase = customCases.find(c => (c.case_id || c.id) === caseId);
-
-    if (!targetCase && typeof BUILTIN_DEMO_CASE !== 'undefined' && caseId === BUILTIN_DEMO_CASE.case_id) {
-        targetCase = JSON.parse(JSON.stringify(BUILTIN_DEMO_CASE));
-    }
-
-    if (!targetCase) {
-        const allRegistered = window.getRegisteredCases ? window.getRegisteredCases({ ignoreSpecialtyFilter: true }) : [];
-        const found = allRegistered.find(c => (c.case_id || c.id) === caseId);
-        if (found) {
-            targetCase = JSON.parse(JSON.stringify(found));
-        }
-    }
-
-    if (!targetCase) {
-        console.warn('Fall nicht gefunden zum Verschieben:', caseId);
-        return;
-    }
-
-    targetCase.folder_name = cleanFolder;
-    if (targetCase.metadata) {
-        targetCase.metadata.medical_field = cleanFolder;
-    }
-
-    if (typeof BUILTIN_DEMO_CASE === 'undefined' || caseId !== BUILTIN_DEMO_CASE.case_id) {
-        customCases = customCases.filter(c => (c.case_id || c.id) !== caseId);
-        customCases.push(targetCase);
-        saveRawCustomCases(customCases);
-    }
-
-    if (typeof registerDynamicFolder === 'function') registerDynamicFolder(cleanFolder);
-    if (typeof openFolders !== 'undefined') openFolders[cleanFolder] = true;
-
-    if (typeof renderDashboardCases === 'function') renderDashboardCases();
-    if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
-    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(14);
-
-    if (typeof syncModifiedCasesToSupabase === 'function') await syncModifiedCasesToSupabase([targetCase]);
-};
-
-window.deleteCaseById = async function(caseId) {
-    if (!caseId) return;
-
-    if (typeof BUILTIN_DEMO_CASE !== 'undefined' && caseId === BUILTIN_DEMO_CASE.case_id) {
-        alert('Der integrierte System-Demofall kann nicht gelöscht werden.');
-        return;
-    }
-
-   const allCases = window.getRegisteredCases
-    ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
-    : [BUILTIN_DEMO_CASE, ...getCustomCases()];
-const solved = JSON.parse(localStorage.getItem('solved_cases') || '[]');
-const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).length;
-
-    const targetCase = allCases.find(c => (c.case_id || c.id) === caseId);
-    const title = targetCase?.metadata?.title || targetCase?.title || caseId;
-    const isCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(caseId));
-    const isCurrentUserCreator = isCreatorUser();
-
-    const confirmMsg = isCloudCase
-        ? `Möchtest du den Fall „${title}“ für dich ausblenden?`
-        : `Möchtest du den lokalen Fall „${title}“ (${caseId}) wirklich löschen?\n\nDein Lernfortschritt für diesen Fall wird dabei ebenfalls zurückgesetzt.`;
-
-    if (!window.confirm(confirmMsg)) return;
-
-    if (isCloudCase && isCurrentUserCreator) {
-        const alsoUnpublish = window.confirm(
-            `Creator-Option: Dieser Fall ist in der Supabase-Cloud veröffentlicht.\n\nSoll „${title}“ AUCH komplett aus der Cloud für alle User gelöscht werden?\n(Klicke „Abbrechen“, um ihn nur für dich auszublenden.)`
-        );
-        if (alsoUnpublish) {
-            const sb = typeof getActiveSupabaseClient === 'function' ? getActiveSupabaseClient() : null;
-            if (sb) {
-                try {
-                    const { error } = await sb.from('cases').delete().eq('case_id', caseId);
-                    if (error) throw error;
-                    if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
-                } catch (err) {
-                    console.error('Fehler beim Löschen aus der Cloud:', err);
-                    alert(`Cloud-Löschung fehlgeschlagen: ${err.message}`);
-                }
-            }
-        } else {
-            addHiddenCloudCaseId(caseId);
-        }
-    } else if (isCloudCase) {
-        addHiddenCloudCaseId(caseId);
-    }
-
-    let customCases = getRawCustomCases().filter(c => (c.case_id || c.id) !== caseId);
-    saveRawCustomCases(customCases);
-
-    if (typeof ProgressManager !== 'undefined' && ProgressManager && typeof ProgressManager.resetEntireCase === 'function') {
-        ProgressManager.resetEntireCase(caseId);
-    }
-
-    if (typeof activeCaseData !== 'undefined' && activeCaseData && (activeCaseData.case_id === caseId || activeCaseData.id === caseId)) {
-        activeCaseData = null;
-        const playerView = document.getElementById('player-view');
-        if (playerView && playerView.style.display !== 'none') {
-            if (typeof window.switchTab === 'function') window.switchTab('dashboard', document.querySelectorAll('.nav-item')[0]);
-        }
-    }
-
-    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(14);
-
-    if (typeof renderDashboardCases === 'function') renderDashboardCases();
-    if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
-    if (typeof window.renderSpecialtyHub === 'function') window.renderSpecialtyHub();
-    if (typeof window.SpacedRepetitionEngine !== 'undefined' && typeof window.SpacedRepetitionEngine.renderDashboardWidget === 'function') {
-        const currentFilter = document.getElementById('sr-folder-filter')?.value || 'ALL';
-        window.SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', currentFilter);
-    }
-    if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
-};
-
 async function moveCaseToSuperFolder(caseId, targetSuperTitle) {
     if (!caseId || !targetSuperTitle) return;
     const allCases = window.getRegisteredCases
@@ -3104,6 +3128,13 @@ window.toggleSidebar = function() {
     if (overlay) overlay.classList.toggle('active', isAnyOpen);
     window.triggerHaptic(6);
 };
+
+    if (sidebar) sidebar.classList.toggle('open');
+    const isAnyOpen = (sidebar && sidebar.classList.contains('open')) || document.body.classList.contains('bento-right-force-open');
+    if (overlay) overlay.classList.toggle('active', isAnyOpen);
+    window.triggerHaptic(6);
+};
+
 function escapeHtml(str) {
     if (!str) return '';
     return String(str).replace(/[&<>'"]/g, 
@@ -8700,7 +8731,6 @@ function renderSpecialtySuperFilterBarHTML() {
         </div>
     `;
 }
-
 (function bindSpecialtySuperFilterEngine() {
     const attachWrapper = () => {
         const origRenderSpecialtyHub = window.renderSpecialtyHub;
