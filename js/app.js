@@ -1320,6 +1320,746 @@ function initPlayerLightModeObserver() {
 }
 
 // ==========================================================================
+// 02b. MOBILE RESPONSIVE LAYOUT ENGINE & HORIZONTAL-SCROLL SYSTEM (V1.0)
+// ==========================================================================
+function ensureMobileResponsiveStyles() {
+    if (document.getElementById('mc-mobile-responsive-css')) return;
+
+    const style = document.createElement('style');
+    style.id = 'mc-mobile-responsive-css';
+    style.textContent = `
+        /* ==================================================================
+           1. GLOBALER OVERFLOW- & TEXT-UMBRUCH-SCHUTZ (ALLE GERÄTE)
+           ================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: clip;
+            -webkit-text-size-adjust: 100%;
+        }
+
+        .main-wrapper,
+        .content-body,
+        .player-mode-pane {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        /* Automatischer Wrapper für breite Tabellen & Inhalte */
+        .mc-hscroll-wrap {
+            position: relative;
+            width: 100%;
+            max-width: 100%;
+            overflow-x: auto;
+            overflow-y: visible;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-x: contain;
+            scrollbar-width: thin;
+            padding-bottom: 4px;
+        }
+
+        .mc-hscroll-wrap > table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        /* Dezenter Hinweis-Badge, wenn ein Container horizontal scrollbar ist */
+        .mc-can-scroll-x {
+            position: relative;
+            background-image: linear-gradient(to left, rgba(56, 189, 248, 0.14), transparent 22px);
+            background-position: right center;
+            background-repeat: no-repeat;
+            background-size: 22px 100%;
+        }
+
+        .mc-can-scroll-x.mc-scrolled-end {
+            background-image: none;
+        }
+
+        .mc-hscroll-hint {
+            display: none;
+            font-size: 0.68rem;
+            font-weight: 600;
+            color: var(--text-muted, #94a3b8);
+            text-align: right;
+            margin: 2px 2px 4px;
+            letter-spacing: 0.02em;
+            user-select: none;
+        }
+
+        /* ==================================================================
+           2. TABLET & MOBILE DRAWER (<= 1024px)
+           ================================================================== */
+        @media (max-width: 1024px) {
+            .bento-left-sidebar,
+            sidebar,
+            .bento-right-sidebar {
+                height: 100vh;
+                height: 100dvh;
+                max-width: min(88vw, 340px) !important;
+                overflow-y: auto;
+                -webkit-overflow-scrolling: touch;
+                padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+            }
+
+            .bento-topbar {
+                flex-wrap: wrap !important;
+                gap: 8px 10px !important;
+                height: auto !important;
+                min-height: 54px;
+                padding: 10px 12px !important;
+            }
+
+            .bento-topbar > * {
+                min-width: 0;
+            }
+
+            /* Touch-Geräte haben kein :hover -> Ordner-Aktionen immer erreichbar halten */
+            .folder-hover-tools {
+                opacity: 1 !important;
+                visibility: visible !important;
+                pointer-events: auto !important;
+                display: inline-flex !important;
+                align-items: center;
+                gap: 4px;
+            }
+
+            .folder-action-btn,
+            .delete-case-btn,
+            .unpublish-case-btn {
+                min-width: 30px;
+                min-height: 30px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
+
+            /* Bookshelf Studio auf Tablet/Mobile als horizontales Kanban-Board */
+            .bs-studio-window {
+                width: 100vw !important;
+                max-width: 100vw !important;
+                height: 100vh !important;
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                border-radius: 0 !important;
+                margin: 0 !important;
+                display: flex;
+                flex-direction: column;
+            }
+
+            .bs-studio-header {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 10px !important;
+                padding: 12px 14px !important;
+            }
+
+            .bs-studio-actions {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                gap: 8px !important;
+                padding-bottom: 4px;
+                align-items: center;
+            }
+
+            .bs-studio-actions > * {
+                flex: 0 0 auto !important;
+                white-space: nowrap;
+            }
+
+            .bs-studio-search-wrap {
+                min-width: 170px;
+            }
+
+            .bs-studio-board {
+                display: flex !important;
+                flex-direction: row !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x proximity;
+                gap: 12px !important;
+                padding: 12px !important;
+                align-items: flex-start !important;
+            }
+
+            .bs-studio-column {
+                flex: 0 0 min(84vw, 330px) !important;
+                min-width: min(84vw, 330px) !important;
+                max-width: 330px !important;
+                scroll-snap-align: start;
+            }
+        }
+
+        /* ==================================================================
+           3. SMARTPHONE-OPTIMIERUNG (<= 768px)
+           ================================================================== */
+        @media (max-width: 768px) {
+            .mc-hscroll-hint {
+                display: block;
+            }
+
+            /* Kein iOS Safari Auto-Zoom beim Tippen in Eingabefelder */
+            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+            select,
+            textarea {
+                font-size: 16px !important;
+            }
+
+            /* Hauptbereich sauber begrenzen */
+            .main-wrapper {
+                width: 100% !important;
+                max-width: 100vw !important;
+                padding-left: 10px !important;
+                padding-right: 10px !important;
+                padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+                overflow-x: clip;
+            }
+
+            /* Lange deutsche Medizinterme sauber umbrechen statt überlappen */
+            h1, h2, h3, h4,
+            .case-card h3,
+            .category-name-text,
+            .super-folder-title span,
+            .audit-editorial-body,
+            .audit-paragraph,
+            .audit-step-title,
+            .cornell-notes,
+            .cornell-summary p,
+            .depot-quote-text,
+            .depot-q-stem,
+            .quiz-opt-btn,
+            .quiz-option,
+            .duel-opt-btn,
+            .mm-synapse-opt-btn,
+            .feedback-box {
+                overflow-wrap: anywhere !important;
+                word-break: break-word !important;
+                hyphens: auto;
+            }
+
+            /* --- BENTO MINI-CARDS: Horizontales Wisch-Karussell --- */
+            #bento-mini-cards-container {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x proximity;
+                gap: 10px !important;
+                padding: 2px 2px 8px !important;
+                max-width: 100% !important;
+            }
+
+            #bento-mini-cards-container .bento-mini-card {
+                flex: 0 0 225px !important;
+                min-width: 225px !important;
+                max-width: 250px !important;
+                scroll-snap-align: start;
+            }
+
+            .bento-mini-meta {
+                min-width: 0;
+                flex: 1;
+            }
+
+            .bento-mini-title {
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            /* --- BENTO "YOUR LESSON" TABELLE: Horizontal scrollbar --- */
+            .bento-lesson-table-card {
+                max-width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                padding: 12px !important;
+            }
+
+            .bento-lesson-table-card table {
+                min-width: 520px;
+                width: 100%;
+            }
+
+            .bento-table-desc {
+                max-width: 210px;
+                white-space: normal !important;
+                line-height: 1.3;
+            }
+
+            /* --- MONATS-CHART: Keine überlappenden Datums-Labels --- */
+            #bento-activity-bars,
+            #bento-chart-x-axis {
+                gap: 4px !important;
+            }
+
+            #bento-chart-x-axis span {
+                font-size: 0.64rem !important;
+                white-space: nowrap;
+            }
+
+            /* --- DASHBOARD TOOL-LEISTEN & SUCH-PILLS: Horizontal scrollbar --- */
+            .dashboard-quick-folder-btns,
+            .specialty-filter-chips-row,
+            .specialty-filter-actions,
+            .mm-preset-bar,
+            .sol-topbar {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                gap: 8px !important;
+                padding-bottom: 6px !important;
+                max-width: 100% !important;
+                align-items: center;
+            }
+
+            .dashboard-quick-folder-btns > *,
+            .specialty-filter-chips-row > *,
+            .specialty-filter-actions > *,
+            .mm-preset-bar > *,
+            .sol-topbar > * {
+                flex: 0 0 auto !important;
+                white-space: nowrap !important;
+            }
+
+            .specialty-filter-header {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 8px !important;
+            }
+
+            /* --- ÜBERORDNER & UNTERORDNER HEADER: Kein Überlappen --- */
+            .super-folder-header,
+            .category-header,
+            .bs-studio-folder-top {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: 6px 8px !important;
+                padding: 10px 12px !important;
+                height: auto !important;
+                min-height: 44px;
+            }
+
+            .super-folder-title,
+            .category-title-wrap,
+            .bs-studio-folder-title-wrap {
+                flex: 1 1 170px !important;
+                min-width: 0 !important;
+                display: flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+            }
+
+            .super-folder-title span,
+            .category-name-text,
+            .bs-studio-folder-name {
+                white-space: normal !important;
+                line-height: 1.3 !important;
+                font-size: 0.9rem !important;
+            }
+
+            .super-folder-right,
+            .category-header-right,
+            .bs-studio-folder-right {
+                flex: 0 0 auto !important;
+                margin-left: auto !important;
+                display: flex !important;
+                align-items: center !important;
+                gap: 6px !important;
+            }
+
+            /* --- FALL-KARTEN GRID: 1 Spalte, sauberes Spacing --- */
+            .category-cases-body {
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 10px !important;
+                padding: 10px !important;
+            }
+
+            .case-card {
+                min-width: 0 !important;
+                max-width: 100% !important;
+                padding: 12px !important;
+            }
+
+            .case-card h3 {
+                font-size: 0.94rem !important;
+                line-height: 1.35 !important;
+                margin: 8px 0 !important;
+            }
+
+            .case-card-top,
+            .case-card-footer {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                justify-content: space-between !important;
+                gap: 6px !important;
+            }
+
+            .case-meta-source-pill,
+            .case-meta-xp {
+                font-size: 0.72rem !important;
+                white-space: nowrap;
+            }
+
+            /* --- PLAYER: CHALLENGE-TABS & STICKY BAR --- */
+            .challenge-nav-bar {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                gap: 6px !important;
+                padding: 6px !important;
+                max-width: 100% !important;
+            }
+
+            .challenge-tab-btn {
+                flex: 0 0 auto !important;
+                white-space: nowrap !important;
+                padding: 8px 12px !important;
+                font-size: 0.8rem !important;
+            }
+
+            .mc-mobile-picker-wrap {
+                width: 100% !important;
+                max-width: 100% !important;
+                margin-bottom: 10px !important;
+            }
+
+            .mc-mobile-picker-inner {
+                display: flex !important;
+                flex-wrap: wrap !important;
+                align-items: center !important;
+                gap: 6px 10px !important;
+                width: 100%;
+            }
+
+            .mc-mobile-picker-select {
+                flex: 1 1 180px !important;
+                min-width: 0 !important;
+                max-width: 100% !important;
+            }
+
+            .editorial-sticky-context-bar {
+                flex-wrap: wrap !important;
+                gap: 4px 10px !important;
+                padding: 8px 12px !important;
+                max-width: 100% !important;
+            }
+
+            .editorial-context-left {
+                min-width: 0 !important;
+                flex: 1 1 180px !important;
+                overflow: hidden;
+            }
+
+            .editorial-context-section-title {
+                display: block;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            /* --- CORNELL NOTES: Untereinander statt gequetscht --- */
+            .cornell-grid {
+                display: flex !important;
+                flex-direction: column !important;
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 10px !important;
+                padding: 12px !important;
+            }
+
+            .cornell-cues {
+                width: 100% !important;
+                max-width: 100% !important;
+                border-right: none !important;
+                border-bottom: 1px solid var(--card-border, rgba(148, 163, 184, 0.25)) !important;
+                padding-right: 0 !important;
+                padding-bottom: 10px !important;
+                display: flex !important;
+                flex-wrap: wrap !important;
+                gap: 6px !important;
+            }
+
+            .cornell-cue-item {
+                flex: 0 1 auto;
+                max-width: 100%;
+            }
+
+            .cornell-notes,
+            .cornell-sync-note-col {
+                width: 100% !important;
+                min-width: 0 !important;
+                padding-left: 0 !important;
+                line-height: 1.6 !important;
+            }
+
+            /* --- SYNAPSEN 4x4 MATRIX: Horizontal scrollbar ohne Text-Überlappung --- */
+            .synapses-container {
+                max-width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                padding: 10px !important;
+            }
+
+            .synapses-grid,
+            #synapses-grid {
+                min-width: 520px !important;
+                gap: 8px !important;
+            }
+
+            .synapse-tile {
+                min-height: 68px !important;
+                height: auto !important;
+                padding: 8px 6px !important;
+                font-size: 0.78rem !important;
+                line-height: 1.25 !important;
+                white-space: normal !important;
+                overflow-wrap: anywhere !important;
+                word-break: break-word !important;
+                display: flex !important;
+                align-items: center !important;
+                justify-content: center !important;
+                text-align: center !important;
+            }
+
+            /* --- TAXONOMIE (KATEGORISIERUNG): Horizontales Spalten-Board --- */
+            .cat-columns-container,
+            .cat-board,
+            .categorization-columns {
+                display: flex !important;
+                flex-wrap: nowrap !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+                scroll-snap-type: x proximity;
+                gap: 10px !important;
+                padding-bottom: 8px !important;
+            }
+
+            .cat-column {
+                flex: 0 0 240px !important;
+                min-width: 230px !important;
+                scroll-snap-align: start;
+            }
+
+            /* --- QUIZ & AUDIT: Mehrzeilige Optionen niemals abschneiden --- */
+            .quiz-opt-btn,
+            .quiz-option,
+            .duel-opt-btn,
+            .mm-synapse-opt-btn {
+                height: auto !important;
+                min-height: 44px !important;
+                padding: 10px 12px !important;
+                white-space: normal !important;
+                text-align: left !important;
+                line-height: 1.4 !important;
+                align-items: flex-start !important;
+            }
+
+            .audit-step-container,
+            .step-card {
+                padding: 12px !important;
+            }
+
+            .audit-editorial-body,
+            .audit-paragraph {
+                line-height: 1.7 !important;
+                font-size: 0.94rem !important;
+            }
+
+            /* --- SOLITAIRE & MINDMAP: Sauberes horizontales Scrollen --- */
+            .sol-game-wrapper,
+            .sol-tableau-row,
+            .sol-foundations-row {
+                max-width: 100% !important;
+                overflow-x: auto !important;
+                -webkit-overflow-scrolling: touch;
+            }
+
+            #mm-canvas-viewport,
+            .mm-canvas-container {
+                max-width: 100% !important;
+                min-height: 56vh !important;
+                touch-action: none;
+            }
+
+            /* --- LERN-DEPOT: 1 Spalte + volle Kartenbreite --- */
+            #depot-items-container {
+                grid-template-columns: minmax(0, 1fr) !important;
+                gap: 10px !important;
+            }
+
+            .depot-card-meta {
+                flex-wrap: wrap !important;
+                gap: 6px !important;
+            }
+
+            .depot-card-actions {
+                flex-wrap: wrap !important;
+                gap: 6px !important;
+            }
+
+            /* --- MODALS, DIALOGE & LANDSCAPE-FAB: Immer vollständig sichtbar --- */
+            .mc-dialog-card,
+            .reveal-card,
+            .mm-synapse-modal,
+            .mm-modal {
+                width: calc(100vw - 24px) !important;
+                max-width: calc(100vw - 24px) !important;
+                max-height: 86vh !important;
+                max-height: 86dvh !important;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+                padding: 16px !important;
+            }
+
+            .mc-dialog-actions {
+                flex-wrap: wrap !important;
+                justify-content: flex-end !important;
+                gap: 8px !important;
+            }
+
+            .landscape-fab-container {
+                bottom: calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+                right: 14px !important;
+            }
+
+            .landscape-fab-menu {
+                max-height: 62dvh !important;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+                max-width: calc(100vw - 32px) !important;
+            }
+        }
+
+        /* ==================================================================
+           4. SEHR KOMPAKTE SMARTPHONES (<= 400px, z. B. iPhone SE / Mini)
+           ================================================================== */
+        @media (max-width: 400px) {
+            .main-wrapper {
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+            }
+
+            .super-folder-header,
+            .category-header {
+                padding: 8px 10px !important;
+            }
+
+            .bento-stat-card,
+            .bento-inner-box {
+                padding: 10px !important;
+            }
+
+            #bento-mini-cards-container .bento-mini-card {
+                flex: 0 0 205px !important;
+                min-width: 205px !important;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+let mobileScrollEnhanceTimer = null;
+let isEnhancingMobileScroll = false;
+
+function refreshMobileHorizontalScrollContainers() {
+    if (isEnhancingMobileScroll || !document.body) return;
+    isEnhancingMobileScroll = true;
+
+    try {
+        // 1. Alle rohen Tabellen in Content-Bereichen automatisch horizontal scrollbar einpacken
+        const tableSelectors = [
+            '.cornell-notes table',
+            '.audit-step-container table',
+            '.bento-lesson-table-card table',
+            '.pharma-card table',
+            '.osce-card table',
+            '.depot-card table'
+        ].join(', ');
+
+        document.querySelectorAll(tableSelectors).forEach((table) => {
+            if (table.closest('.mc-hscroll-wrap')) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'mc-hscroll-wrap';
+            table.parentNode.insertBefore(wrap, table);
+            wrap.appendChild(table);
+        });
+
+        // 2. Scroll-Indikatoren für alle potenziell breiten Container aktualisieren
+        const scrollTargets = document.querySelectorAll([
+            '.mc-hscroll-wrap',
+            '.bento-lesson-table-card',
+            '#bento-mini-cards-container',
+            '.challenge-nav-bar',
+            '.specialty-filter-chips-row',
+            '.dashboard-quick-folder-btns',
+            '.synapses-container',
+            '.cat-columns-container',
+            '.cat-board',
+            '.bs-studio-board',
+            '.sol-game-wrapper'
+        ].join(', '));
+
+        scrollTargets.forEach((el) => {
+            const canScroll = (el.scrollWidth - el.clientWidth) > 8;
+            el.classList.toggle('mc-can-scroll-x', canScroll);
+
+            if (canScroll && el.dataset.mcHscrollBound !== 'true') {
+                el.dataset.mcHscrollBound = 'true';
+                el.addEventListener('scroll', () => {
+                    const atEnd = (el.scrollLeft + el.clientWidth) >= (el.scrollWidth - 6);
+                    el.classList.toggle('mc-scrolled-end', atEnd);
+                }, { passive: true });
+            }
+
+            if (canScroll) {
+                const atEnd = (el.scrollLeft + el.clientWidth) >= (el.scrollWidth - 6);
+                el.classList.toggle('mc-scrolled-end', atEnd);
+            } else {
+                el.classList.remove('mc-scrolled-end');
+            }
+        });
+    } finally {
+        isEnhancingMobileScroll = false;
+    }
+}
+
+function initMobileHorizontalScrollEnhancer() {
+    ensureMobileResponsiveStyles();
+    refreshMobileHorizontalScrollContainers();
+
+    if (typeof MutationObserver !== 'undefined' && document.body && !window._mcMobileScrollObserverBound) {
+        window._mcMobileScrollObserverBound = true;
+        const obs = new MutationObserver(() => {
+            if (isEnhancingMobileScroll) return;
+            clearTimeout(mobileScrollEnhanceTimer);
+            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 140);
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (!window._mcMobileScrollResizeBound) {
+        window._mcMobileScrollResizeBound = true;
+        const onResize = () => {
+            clearTimeout(mobileScrollEnhanceTimer);
+            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 120);
+        };
+        window.addEventListener('resize', onResize, { passive: true });
+        window.addEventListener('orientationchange', onResize, { passive: true });
+    }
+}
+window.refreshMobileHorizontalScrollContainers = refreshMobileHorizontalScrollContainers;
+
+// ==========================================================================
 // 03. PROGRESS MANAGER & PERSISTENCE (LOCALSTORAGE)
 // ==========================================================================
 const ProgressManager = {
@@ -5853,8 +6593,16 @@ function initOverviewSelectionListener() {
             highlighted_text: selectedText
         };
 
-        const topPos = Math.max(45, rect.top);
-        const leftPos = Math.min(window.innerWidth - 90, Math.max(90, rect.left + rect.width / 2));
+   const isSmallViewport = window.innerWidth <= 768;
+        const halfPopover = Math.min(115, Math.floor(window.innerWidth / 2) - 12);
+        const topPos = Math.max(
+            isSmallViewport ? 62 : 45,
+            Math.min(window.innerHeight - 64, rect.top - (isSmallViewport ? 48 : 10))
+        );
+        const leftPos = Math.min(
+            window.innerWidth - halfPopover,
+            Math.max(halfPopover, rect.left + rect.width / 2)
+        );
 
         popover.style.top = `${topPos}px`;
         popover.style.left = `${leftPos}px`;
@@ -7539,9 +8287,11 @@ const EditorialScrollEngine = (() => {
 // 17. ZENTRALER APPLICATION BOOTLOADER (DOMContentLoaded & Global Events)
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', () => {
-    // 1. Theme & Layout-Observer initialisieren
+   // 1. Theme, Mobile-Layout & Horizontal-Scroll-Engine initialisieren
     const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'midnight';
     applyAppTheme(savedTheme);
+    ensureMobileResponsiveStyles();
+    initMobileHorizontalScrollEnhancer();
     initPlayerLightModeObserver();
     initSidebarResizer();
 
@@ -8656,120 +9406,6 @@ function renderSpecialtySuperFilterBarHTML() {
     attachWrapper();
     document.addEventListener('DOMContentLoaded', attachWrapper);
 })();
-
-// ==========================================================================
-// 15-HOTFIX. BEREINIGTES SUPABASE CASE- & FOLDER-LOADING
-// (Überschreibt den ReferenceError von realCaseRows aus Sektion 15)
-// ==========================================================================
-async function loadCasesFromDatabase() {
-    const sb = getActiveSupabaseClient();
-    if (!sb) return;
-
-    try {
-        const { data: { session } } = await sb.auth.getSession();
-        const currentUser = session?.user || null;
-        window.currentSessionUser = currentUser;
-
-        const { data, error } = await sb
-            .from('cases')
-            .select('case_id, title, medical_field, is_public, user_id, created_by, content')
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.warn("Supabase-Fälle konnten nicht abgerufen werden:", error.message);
-            return;
-        }
-
-        // 1. Eigene Ordner- & Spaced-Repetition-Konfiguration des aktuellen Users laden
-        if (currentUser) {
-            const myConfigId = getUserFolderConfigCloudId(currentUser.id);
-            const myConfigRow = (data || []).find(d => d.case_id === myConfigId);
-            const metaConfig = currentUser.user_metadata?.medcheck_folder_config_v1;
-
-            if (myConfigRow && myConfigRow.content) {
-                applyCloudFolderConfigIfNewer(myConfigRow.content);
-            } else if (metaConfig) {
-                applyCloudFolderConfigIfNewer(metaConfig);
-            }
-
-            if (window.SpacedRepetitionEngine && typeof window.SpacedRepetitionEngine.syncFromSupabase === 'function') {
-                await window.SpacedRepetitionEngine.syncFromSupabase(data, currentUser);
-            }
-        }
-
-        // 2. Echte medizinische Fälle filtern (keine System-/Konfigurationszeilen)
-        const realCaseRows = (data || []).filter(row => {
-            if (!row || !row.case_id || isSystemOrSolitaireCloudRow(row)) return false;
-            const isMine = currentUser && (row.user_id === currentUser.id || row.created_by === currentUser.id);
-            return row.is_public === true || isMine;
-        });
-
-        window.cloudCaseIds = new Set(realCaseRows.map(d => d.case_id));
-
-        if (realCaseRows.length > 0) {
-            let customCases = JSON.parse(localStorage.getItem('custom_cases') || '[]')
-                .filter(c => !isSystemOrSolitaireCloudRow(c));
-            const hiddenCloudIds = getHiddenCloudCaseIds();
-            const deletedFolders = getDeletedFoldersSet();
-            const overrides = getCaseFolderOverrides();
-
-            realCaseRows.forEach(dbCase => {
-                const cloudCase = dbCase.content;
-                if (!cloudCase) return;
-                const cId = cloudCase.case_id || cloudCase.id || dbCase.case_id;
-                if (!cId || isSystemOrSolitaireCloudRow(cId) || hiddenCloudIds.includes(cId)) return;
-
-                cloudCase.case_id = cId;
-
-                const originalFolder = (
-                    (dbCase.medical_field && dbCase.medical_field !== 'Allgemein' ? dbCase.medical_field : '') ||
-                    cloudCase.metadata?.medical_field ||
-                    cloudCase.folder_name ||
-                    'Allgemein'
-                ).trim();
-
-                const userOverrideFolder = overrides[cId];
-                if (deletedFolders.has(originalFolder) && (!userOverrideFolder || deletedFolders.has(userOverrideFolder))) {
-                    return;
-                }
-
-                if (originalFolder && !deletedFolders.has(originalFolder)) {
-                    cloudCase.folder_name = originalFolder;
-                    if (cloudCase.metadata) cloudCase.metadata.medical_field = originalFolder;
-                    if (!overrides[cId] || overrides[cId] === 'Allgemein') {
-                        overrides[cId] = originalFolder;
-                    }
-                }
-
-                applyFolderOverridesToCase(cloudCase);
-                registerDynamicFolder(cloudCase.folder_name);
-
-                const idx = customCases.findIndex(c => (c.case_id || c.id) === cId);
-                if (idx !== -1) {
-                    customCases[idx] = cloudCase;
-                } else {
-                    customCases.push(cloudCase);
-                }
-                window.registerCaseDDs(cloudCase);
-            });
-
-            saveCaseFolderOverrides(overrides);
-            localStorage.setItem('custom_cases', JSON.stringify(customCases));
-        }
-
-        renderDashboardCases();
-        if (typeof renderSubjectProgressDrawer === 'function') {
-            renderSubjectProgressDrawer();
-        }
-        if (window.SpacedRepetitionEngine) {
-            const currentFilter = document.getElementById('sr-folder-filter')?.value || 'ALL';
-            window.SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', currentFilter);
-        }
-    } catch (err) {
-        console.error("Fehler bei loadCasesFromDatabase:", err);
-    }
-}
-window.loadCasesFromDatabase = loadCasesFromDatabase;
 
 
 // ==========================================================================
