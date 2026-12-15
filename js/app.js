@@ -233,11 +233,11 @@ const BUILTIN_DEMO_CASE = {
 // ==========================================================================
 const THEME_STORAGE_KEY = 'medcheck_ui_theme';
 const THEME_META_COLORS = {
-    midnight: '#060913',
-    daylight: '#f8fafc',
-    scrubs:   '#04110f',
-    neuro:    '#090614',
-    tropical: '#fff8ed'
+    midnight: '#070b14',
+    daylight: '#f4f7fb',
+    scrubs:   '#04100e',
+    neuro:    '#080512',
+    tropical: '#fdf8f0'
 };
 
 let lightSanitizeRaf = null;
@@ -293,62 +293,53 @@ function ensureUniversalBrightModeStyles() {
 
         html[data-theme="tropical"] {
             color-scheme: light;
-            --bg-app: #fef3c7;
-            --bg-panel: #fffbeb;
-            --bg-card: #fffdf5;
+            --bg-app: #fdf8f0;
+            --bg-panel: #fffdf9;
+            --bg-card: #fffdf9;
             --bg-elevated: #ffffff;
-            --surface-primary: #fffdf7;
-            --surface-secondary: #fef9c3;
-            --surface-subtle: #fde68a;
+            --surface-primary: #fffdf9;
+            --surface-secondary: #f7f0e4;
+            --surface-subtle: #f3eadb;
             --surface-elevated: #ffffff;
-            --card-bg: #fffdf7;
-            --card-border: rgba(180, 83, 9, 0.28);
-            --border-subtle: rgba(180, 83, 9, 0.2);
-            --divider-color: rgba(180, 83, 9, 0.2);
-            --text-main: #1c1917;
-            --text-secondary: #44403c;
-            --text-muted: #57534e;
-            --text-muted-token: #57534e;
-            --text-dim: #57534e;
-            --accent-blue: #0f766e;
-            --accent-cyan: #0f766e;
+            --card-bg: #fffdf9;
+            --card-border: rgba(180, 118, 56, 0.22);
+            --border-subtle: rgba(180, 118, 56, 0.18);
+            --divider-color: rgba(180, 118, 56, 0.14);
+            --text-main: #132a2e;
+            --text-secondary: #335156;
+            --text-muted: #587377;
+            --text-muted-token: #587377;
+            --text-dim: #7e979b;
+            --accent-blue: #0d9488;
+            --accent-cyan: #0891b2;
             --accent-purple: #6d28d9;
-            --primary-action: #b45309;
+            --primary-action: #0d9488;
             --success: #047857;
-            --warning: #92400e;
+            --warning: #b45309;
             --error: #b91c1c;
             --color-symptom: #047857;
             --color-risk: #b91c1c;
-            --color-diagnostics: #0f766e;
+            --color-diagnostics: #0d9488;
             --color-therapy: #6d28d9;
-            --badge-primary-bg: rgba(15, 118, 110, 0.14);
+            --badge-primary-bg: rgba(13, 148, 136, 0.12);
             --badge-primary-text: #0f766e;
         }
 
         /* ==================================================================
            2. APP-SHELL, SIDEBARS, TOPBAR, BENTO & NAVIGATION
            ================================================================== */
-        html[data-theme="daylight"] body,
-        html[data-theme="tropical"] body {
+        html[data-theme="daylight"] body:not(.bento-app-shell),
+        html[data-theme="tropical"] body:not(.bento-app-shell) {
             background: var(--bg-app) !important;
             color: var(--text-main) !important;
         }
 
-        html[data-theme="daylight"] .bento-topbar,
         html[data-theme="daylight"] .bento-inner-box,
-        html[data-theme="daylight"] .bento-mini-card,
-        html[data-theme="daylight"] .bento-lesson-table-card,
-        html[data-theme="daylight"] .super-folder,
         html[data-theme="daylight"] .specialty-card,
         html[data-theme="daylight"] .sr-topic-group,
         html[data-theme="daylight"] .sr-card,
         html[data-theme="daylight"] .editorial-sticky-context-bar,
-        html[data-theme="tropical"] .bento-left-sidebar,
-        html[data-theme="tropical"] .bento-topbar,
         html[data-theme="tropical"] .bento-inner-box,
-        html[data-theme="tropical"] .bento-mini-card,
-        html[data-theme="tropical"] .bento-lesson-table-card,
-        html[data-theme="tropical"] .super-folder,
         html[data-theme="tropical"] .specialty-card,
         html[data-theme="tropical"] .sr-topic-group,
         html[data-theme="tropical"] .sr-card,
@@ -366,11 +357,7 @@ function ensureUniversalBrightModeStyles() {
             color: var(--text-main) !important;
         }
 
-        html[data-theme="daylight"] .super-folder-header,
-        html[data-theme="tropical"] .super-folder-header,
-        html[data-theme="tropical"] .category-header,
-        html[data-theme="tropical"] .bookshelf-super-header,
-        html[data-theme="tropical"] .folder-header {
+        html[data-theme="tropical"] .category-header {
             background: var(--surface-primary) !important;
             color: var(--text-main) !important;
             border-color: var(--card-border) !important;
@@ -1288,7 +1275,19 @@ function applyAppTheme(themeName) {
 
     try {
         localStorage.setItem(THEME_STORAGE_KEY, validTheme);
+        if (isBrightThemeActive(validTheme)) {
+            localStorage.setItem('medcheck_last_light_theme', validTheme);
+        } else {
+            localStorage.setItem('medcheck_last_dark_theme', validTheme);
+        }
     } catch (_e) {}
+
+    if (typeof updateBentoThemeToggleIcon === 'function') {
+        updateBentoThemeToggleIcon();
+    }
+    if (typeof ExecutiveUIEngine !== 'undefined' && ExecutiveUIEngine && typeof ExecutiveUIEngine.syncThemeVisuals === 'function') {
+        ExecutiveUIEngine.syncThemeVisuals(validTheme);
+    }
 
     // Sofort kompletten Body farb-synchronisieren, ohne Layout-/Display-Zustände anzutasten
     requestAnimationFrame(() => sanitizeLightThemeInlineStyles(document.body));
@@ -8759,7 +8758,14 @@ document.addEventListener('keydown', (e) => {
 // ==========================================================================
 window.toggleLightDarkMode = function() {
     const current = document.documentElement.getAttribute('data-theme') || 'midnight';
-    const nextTheme = (current === 'daylight') ? 'midnight' : 'daylight';
+    let nextTheme;
+    if (isBrightThemeActive(current)) {
+        const savedDark = localStorage.getItem('medcheck_last_dark_theme') || 'midnight';
+        nextTheme = (savedDark && !isBrightThemeActive(savedDark) && THEME_META_COLORS[savedDark]) ? savedDark : 'midnight';
+    } else {
+        const savedLight = localStorage.getItem('medcheck_last_light_theme') || 'daylight';
+        nextTheme = (savedLight && isBrightThemeActive(savedLight) && THEME_META_COLORS[savedLight]) ? savedLight : 'daylight';
+    }
     applyAppTheme(nextTheme);
     updateBentoThemeToggleIcon();
 };
@@ -12806,11 +12812,64 @@ const SidebarCollapseEngine = (() => {
 
 SidebarCollapseEngine.init();
 // ==========================================================================
-// 26. EXECUTIVE UI ENGINE V8.0 (NEURAL-DNA HERO ARTWORK, GLOWING RING & PRO SHELL)
+// 26. EXECUTIVE UI ENGINE V8.1 (5-THEME NEURAL-DNA HERO, GLOWING RING & SHELL)
 // ==========================================================================
 const ExecutiveUIEngine = (() => {
+    const THEME_SVG_PALETTES = {
+        midnight: {
+            ring:    ['#38bdf8', '#3b82f6', '#818cf8'],
+            glow1:   ['#38bdf8', '#3b82f6'],
+            glow2:   ['#a78bfa', '#6366f1'],
+            strandA: ['#38bdf8', '#818cf8', '#38bdf8'],
+            strandB: ['#c084fc', '#60a5fa', '#22d3ee'],
+            stroke:  '#7dd3fc',
+            rung:    '#93c5fd',
+            node:    '#bae6fd'
+        },
+        daylight: {
+            ring:    ['#0ea5e9', '#2563eb', '#6366f1'],
+            glow1:   ['#7dd3fc', '#38bdf8'],
+            glow2:   ['#a5f3fc', '#2dd4bf'],
+            strandA: ['#ffffff', '#bae6fd', '#38bdf8'],
+            strandB: ['#e0f2fe', '#99f6e4', '#60a5fa'],
+            stroke:  '#e0f2fe',
+            rung:    '#bae6fd',
+            node:    '#ffffff'
+        },
+        scrubs: {
+            ring:    ['#2dd4bf', '#10b981', '#059669'],
+            glow1:   ['#2dd4bf', '#10b981'],
+            glow2:   ['#34d399', '#0d9488'],
+            strandA: ['#5eead4', '#10b981', '#2dd4bf'],
+            strandB: ['#6ee7b7', '#14b8a6', '#34d399'],
+            stroke:  '#99f6e4',
+            rung:    '#6ee7b7',
+            node:    '#ccfbf1'
+        },
+        neuro: {
+            ring:    ['#e879f9', '#c084fc', '#8b5cf6'],
+            glow1:   ['#e879f9', '#a855f7'],
+            glow2:   ['#c084fc', '#7c3aed'],
+            strandA: ['#f0abfc', '#c084fc', '#a855f7'],
+            strandB: ['#e879f9', '#a78bfa', '#818cf8'],
+            stroke:  '#f0abfc',
+            rung:    '#d8b4fe',
+            node:    '#fae8ff'
+        },
+        tropical: {
+            ring:    ['#14b8a6', '#0d9488', '#f59e0b'],
+            glow1:   ['#99f6e4', '#14b8a6'],
+            glow2:   ['#fde68a', '#f59e0b'],
+            strandA: ['#ffffff', '#99f6e4', '#2dd4bf'],
+            strandB: ['#fef3c7', '#fdba74', '#5eead4'],
+            stroke:  '#ccfbf1',
+            rung:    '#fde68a',
+            node:    '#ffffff'
+        }
+    };
+
     const NEURAL_DNA_HERO_SVG = `
-        <svg class="bento-hero-sparkles exec-neural-dna-art" viewBox="0 0 540 190" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <svg class="bento-hero-sparkles exec-neural-dna-art" id="mc-exec-hero-svg" viewBox="0 0 540 190" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
             <defs>
                 <radialGradient id="mcNeuronGlow1" cx="50%" cy="50%" r="50%">
                     <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.95"/>
@@ -12842,7 +12901,7 @@ const ExecutiveUIEngine = (() => {
             <circle cx="408" cy="96" r="88" fill="url(#mcNeuronGlow2)"/>
 
             <!-- Neural Dendrite & Synapse Network -->
-            <g stroke="#7dd3fc" stroke-opacity="0.38" stroke-width="1.3" stroke-linecap="round">
+            <g id="mc-hero-neural-lines" stroke="#7dd3fc" stroke-opacity="0.38" stroke-width="1.3" stroke-linecap="round">
                 <path d="M88 142 C132 128, 168 106, 214 88"/>
                 <path d="M126 32 C164 44, 186 68, 214 88"/>
                 <path d="M158 176 C178 142, 198 112, 214 88"/>
@@ -12856,23 +12915,23 @@ const ExecutiveUIEngine = (() => {
 
             <!-- Central Soma & Glowing Synaptic Nodes -->
             <circle cx="214" cy="88" r="18" fill="url(#mcNeuronGlow1)" filter="url(#mcSoftBlur)"/>
-            <circle cx="214" cy="88" r="7.5" fill="#e0f2fe" fill-opacity="0.92"/>
-            <circle cx="214" cy="88" r="12" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.4"/>
+            <circle cx="214" cy="88" r="7.5" fill="#ffffff" fill-opacity="0.92"/>
+            <circle id="mc-hero-soma-ring" cx="214" cy="88" r="12" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="1.4"/>
 
-            <g fill="#bae6fd">
+            <g id="mc-hero-neural-nodes" fill="#bae6fd">
                 <circle cx="126" cy="32" r="3.5" fill-opacity="0.85"/>
                 <circle cx="88" cy="142" r="3" fill-opacity="0.72"/>
                 <circle cx="158" cy="176" r="3" fill-opacity="0.65"/>
                 <circle cx="256" cy="4" r="3" fill-opacity="0.7"/>
-                <circle cx="342" cy="46" r="4" fill="#c7d2fe" fill-opacity="0.88"/>
-                <circle cx="336" cy="144" r="3.8" fill="#7dd3fc" fill-opacity="0.85"/>
+                <circle cx="342" cy="46" r="4" fill-opacity="0.88"/>
+                <circle cx="336" cy="144" r="3.8" fill-opacity="0.85"/>
                 <circle cx="286" cy="108" r="2.4" fill-opacity="0.75"/>
                 <circle cx="176" cy="58" r="2.2" fill-opacity="0.7"/>
             </g>
 
             <!-- Luminous Glass DNA Double Helix -->
             <g transform="translate(275, -18) rotate(14 135 110)">
-                <g stroke="#93c5fd" stroke-opacity="0.32" stroke-width="2" stroke-linecap="round">
+                <g id="mc-hero-dna-rungs" stroke="#93c5fd" stroke-opacity="0.36" stroke-width="2" stroke-linecap="round">
                     <line x1="68" y1="36" x2="112" y2="54"/>
                     <line x1="88" y1="58" x2="132" y2="74"/>
                     <line x1="114" y1="82" x2="152" y2="92"/>
@@ -12888,14 +12947,16 @@ const ExecutiveUIEngine = (() => {
                 <path d="M36 10 C82 26, 98 82, 142 108 C186 134, 208 178, 256 196"
                       stroke="#ffffff" stroke-opacity="0.34" stroke-width="1.1" stroke-linecap="round"/>
 
-                <circle cx="112" cy="54" r="3.4" fill="#38bdf8"/>
-                <circle cx="152" cy="92" r="3.8" fill="#a5b4fc"/>
-                <circle cx="178" cy="114" r="3.2" fill="#e0f2fe"/>
-                <circle cx="204" cy="142" r="3.6" fill="#38bdf8"/>
+                <g id="mc-hero-dna-nodes" fill="#bae6fd">
+                    <circle cx="112" cy="54" r="3.4"/>
+                    <circle cx="152" cy="92" r="3.8"/>
+                    <circle cx="178" cy="114" r="3.2"/>
+                    <circle cx="204" cy="142" r="3.6"/>
+                </g>
             </g>
 
             <!-- Ambient Micro-Particles -->
-            <g fill="#e0f2fe" fill-opacity="0.42">
+            <g fill="#ffffff" fill-opacity="0.44">
                 <circle cx="304" cy="24" r="1.4"/>
                 <circle cx="496" cy="38" r="1.8"/>
                 <circle cx="468" cy="164" r="1.5"/>
@@ -12904,6 +12965,16 @@ const ExecutiveUIEngine = (() => {
             </g>
         </svg>
     `;
+
+    function setGradientStops(gradId, colors) {
+        const grad = document.getElementById(gradId);
+        if (!grad || !Array.isArray(colors)) return;
+        const stops = grad.querySelectorAll('stop');
+        stops.forEach((stop, idx) => {
+            const col = colors[Math.min(idx, colors.length - 1)];
+            if (col) stop.setAttribute('stop-color', col);
+        });
+    }
 
     function upgradeHeroBanner() {
         const hero = document.querySelector('.bento-hero-banner');
@@ -12948,7 +13019,7 @@ const ExecutiveUIEngine = (() => {
         }
     }
 
-    function upgradeStatisticRingGradient() {
+    function ensureStatisticRingGradient() {
         const svg = document.querySelector('.bento-progress-ring-svg');
         if (!svg || svg.querySelector('#mc-exec-ring-grad')) return;
 
@@ -12961,14 +13032,10 @@ const ExecutiveUIEngine = (() => {
         grad.setAttribute('x2', '100%');
         grad.setAttribute('y2', '100%');
 
-        [
-            { offset: '0%', color: '#38bdf8' },
-            { offset: '55%', color: '#3b82f6' },
-            { offset: '100%', color: '#818cf8' }
-        ].forEach(s => {
+        ['0%', '55%', '100%'].forEach((offset, idx) => {
             const stop = document.createElementNS(ns, 'stop');
-            stop.setAttribute('offset', s.offset);
-            stop.setAttribute('stop-color', s.color);
+            stop.setAttribute('offset', offset);
+            stop.setAttribute('stop-color', THEME_SVG_PALETTES.midnight.ring[idx]);
             grad.appendChild(stop);
         });
 
@@ -12976,10 +13043,38 @@ const ExecutiveUIEngine = (() => {
         svg.insertBefore(defs, svg.firstChild);
     }
 
+    function syncThemeVisuals(themeName) {
+        const activeTheme = themeName || document.documentElement.getAttribute('data-theme') || 'midnight';
+        const p = THEME_SVG_PALETTES[activeTheme] || THEME_SVG_PALETTES.midnight;
+
+        ensureStatisticRingGradient();
+        setGradientStops('mc-exec-ring-grad', p.ring);
+        setGradientStops('mcNeuronGlow1', [p.glow1[0], p.glow1[1], p.glow1[1]]);
+        setGradientStops('mcNeuronGlow2', [p.glow2[0], p.glow2[1], p.glow2[1]]);
+        setGradientStops('mcHelixStrandA', p.strandA);
+        setGradientStops('mcHelixStrandB', p.strandB);
+
+        const neuralLines = document.getElementById('mc-hero-neural-lines');
+        if (neuralLines) neuralLines.setAttribute('stroke', p.stroke);
+
+        const somaRing = document.getElementById('mc-hero-soma-ring');
+        if (somaRing) somaRing.setAttribute('stroke', p.glow1[0]);
+
+        const neuralNodes = document.getElementById('mc-hero-neural-nodes');
+        if (neuralNodes) neuralNodes.setAttribute('fill', p.node);
+
+        const dnaRungs = document.getElementById('mc-hero-dna-rungs');
+        if (dnaRungs) dnaRungs.setAttribute('stroke', p.rung);
+
+        const dnaNodes = document.getElementById('mc-hero-dna-nodes');
+        if (dnaNodes) dnaNodes.setAttribute('fill', p.node);
+    }
+
     function applyAll() {
         upgradeHeroBanner();
         upgradeBrandAndLabels();
-        upgradeStatisticRingGradient();
+        ensureStatisticRingGradient();
+        syncThemeVisuals();
     }
 
     function init() {
@@ -12990,7 +13085,7 @@ const ExecutiveUIEngine = (() => {
         }
     }
 
-    return { init, applyAll };
+    return { init, applyAll, syncThemeVisuals };
 })();
 
 ExecutiveUIEngine.init();
