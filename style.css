@@ -10996,74 +10996,617 @@ body.bento-app-shell {
     }
 }
 /* ==========================================================================
-   34. BILLION-DOLLAR EXECUTIVE OBSIDIAN & CLINICAL CLARITY REDESIGN (V8.0)
+   34. EXECUTIVE OBSIDIAN & CLINICAL CLARITY – 5-THEME SYSTEM (V8.1)
+   Volle Unterstützung für alle 5 Themes aus den Einstellungen:
+   1. midnight  (Clinical Dark – Standard)
+   2. daylight  (Clear Mode – Navy-Sidebar & weisse Karten)
+   3. scrubs    (Surgical Scrubs – OP-Smaragdgrün)
+   4. neuro     (Neuro Focus – Tiefes Amethyst)
+   5. tropical  (Tropical Sunday – Warm Sand & Lagoon)
    ========================================================================== */
 
+/* --- 34.1 THEME TOKENS: DEFAULT = CLINICAL DARK (MIDNIGHT) --- */
 :root {
-    --exec-canvas:          #070b14;
-    --exec-sidebar:         #0a0f1c;
-    --exec-topbar:          rgba(10, 15, 28, 0.9);
-    --exec-surface:         #0f1628;
-    --exec-surface-elev:    #131d33;
-    --exec-surface-hover:   #17233d;
-    --exec-border:          rgba(148, 163, 184, 0.13);
-    --exec-border-bright:   rgba(148, 163, 184, 0.24);
-    --exec-accent-blue:     #3b82f6;
-    --exec-accent-cyan:     #38bdf8;
-    --exec-accent-indigo:   #818cf8;
-    --exec-accent-rose:     #ec4899;
-    --exec-accent-emerald:  #10b981;
-    --exec-accent-amber:    #f59e0b;
+    --exec-canvas:              #070b14;
+    --exec-ambient:
+        radial-gradient(ellipse 75% 40% at 48% -8%, rgba(37, 99, 235, 0.12) 0%, transparent 65%),
+        radial-gradient(ellipse 45% 30% at 88% 4%, rgba(14, 165, 233, 0.08) 0%, transparent 60%);
+    --exec-sidebar-bg:          #0a0f1c;
+    --exec-sidebar-border:      rgba(255, 255, 255, 0.065);
+    --exec-sidebar-text:        #8fa0b8;
+    --exec-sidebar-text-hover:  #f1f5f9;
+    --exec-sidebar-brand:       #ffffff;
+    --exec-sidebar-hover-bg:    rgba(255, 255, 255, 0.048);
+    --exec-sidebar-badge-bg:    rgba(148, 163, 184, 0.1);
+    --exec-sidebar-badge-text:  #94a3b8;
+    --exec-right-sidebar-bg:    #0a0f1c;
 
-    --pro-sidebar-bg:       var(--exec-sidebar);
-    --pro-topbar-bg:        var(--exec-topbar);
-    --pro-canvas-bg:        var(--exec-canvas);
-    --pro-card-bg:          var(--exec-surface);
-    --pro-card-hover:       var(--exec-surface-hover);
-    --pro-subtle-bg:        #0c1222;
-    --surface-canvas:       var(--exec-canvas);
-    --surface-card:         var(--exec-surface);
-    --surface-subtle:       #0c1222;
-    --border-subtle:        var(--exec-border);
-    --border-hover:         rgba(56, 189, 248, 0.45);
-    --divider-color:        rgba(148, 163, 184, 0.09);
+    --exec-topbar-bg:           rgba(10, 15, 28, 0.90);
+    --exec-search-bg:           rgba(15, 22, 40, 0.92);
+    --exec-search-focus-bg:     #111a30;
+    --exec-control-bg:          rgba(15, 22, 40, 0.92);
+    --exec-control-hover-bg:    rgba(30, 41, 59, 0.92);
 
-    --sidebar-width:        248px;
-    --right-sidebar-width:  296px;
-    --pro-topbar-height:    58px;
+    --exec-surface:             #0f1628;
+    --exec-surface-grad:        linear-gradient(165deg, rgba(20, 29, 50, 0.92) 0%, rgba(13, 19, 34, 0.96) 100%);
+    --exec-surface-panel:       linear-gradient(180deg, rgba(17, 25, 44, 0.92) 0%, rgba(12, 18, 34, 0.96) 100%);
+    --exec-surface-hover:       linear-gradient(165deg, rgba(25, 36, 62, 0.95) 0%, rgba(16, 24, 43, 0.98) 100%);
+    --exec-surface-subtle:      #0c1222;
+    --exec-folder-body-bg:      rgba(7, 11, 20, 0.56);
+    --exec-border:              rgba(148, 163, 184, 0.14);
+    --exec-border-hover:        rgba(56, 189, 248, 0.45);
+    --exec-divider:             rgba(148, 163, 184, 0.09);
+    --exec-card-shadow:         inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 6px 18px -6px rgba(2, 6, 23, 0.5);
+    --exec-card-hover-shadow:   inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 28px -10px rgba(14, 165, 233, 0.22);
+
+    --exec-text-strong:         #f8fafc;
+    --exec-text-body:           #cbd5e1;
+    --exec-text-muted:          #94a3b8;
+    --exec-text-dim:            #64748b;
+
+    --exec-accent:              #3b82f6;
+    --exec-accent-soft:         #38bdf8;
+    --exec-accent-deep:         #2563eb;
+    --exec-accent-glow:         rgba(56, 189, 248, 0.28);
+    --exec-nav-active-bg:       linear-gradient(90deg, rgba(56, 189, 248, 0.16) 0%, rgba(37, 99, 235, 0.08) 100%);
+    --exec-nav-active-border:   rgba(56, 189, 248, 0.36);
+    --exec-nav-active-text:     #ffffff;
+    --exec-nav-active-icon:     #38bdf8;
+
+    --exec-pro-bg:              rgba(99, 102, 241, 0.18);
+    --exec-pro-text:            #a5b4fc;
+    --exec-pro-border:          rgba(129, 140, 248, 0.38);
+
+    --exec-hero-bg:             linear-gradient(118deg, #0b1633 0%, #102452 38%, #142c61 68%, #0d2e4c 100%);
+    --exec-hero-border:         rgba(96, 165, 250, 0.28);
+    --exec-hero-overlay:
+        radial-gradient(circle at 66% 45%, rgba(56, 189, 248, 0.24) 0%, transparent 45%),
+        radial-gradient(circle at 86% 52%, rgba(129, 140, 248, 0.26) 0%, transparent 48%),
+        linear-gradient(90deg, rgba(11, 22, 51, 0.94) 0%, rgba(11, 22, 51, 0.72) 48%, transparent 82%);
+    --exec-hero-shadow:         0 18px 42px -18px rgba(37, 99, 235, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+    --exec-hero-cta-bg:         linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+    --exec-hero-cta-text:       #ffffff;
+    --exec-hero-cta-border:     rgba(147, 197, 253, 0.42);
+    --exec-hero-cta-shadow:     0 6px 20px -4px rgba(37, 99, 235, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+
+    --exec-seg-bg:              rgba(12, 18, 34, 0.92);
+    --exec-seg-active-bg:       linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+    --exec-seg-active-shadow:   0 3px 12px rgba(37, 99, 235, 0.4);
+
+    --exec-bar-current:         linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+    --exec-bar-primary:         linear-gradient(180deg, #38bdf8 0%, #3b82f6 100%);
+    --exec-bar-pastel:          linear-gradient(180deg, #22d3ee 0%, #0284c7 100%);
+    --exec-bar-glow:            rgba(56, 189, 248, 0.42);
+    --exec-prog-fill:           linear-gradient(90deg, #2563eb 0%, #38bdf8 100%);
+    --exec-ring-glow:           rgba(56, 189, 248, 0.26);
+    --exec-ring-track:          rgba(148, 163, 184, 0.14);
+    --exec-ring-secondary:      rgba(56, 189, 248, 0.35);
+
+    --exec-hud-xp-bg:           rgba(59, 130, 246, 0.11);
+    --exec-hud-xp-border:       rgba(59, 130, 246, 0.26);
+    --exec-hud-xp-text:         #93c5fd;
+    --exec-hud-xp-strong:       #e0f2fe;
+    --exec-hud-rank-bg:         rgba(99, 102, 241, 0.12);
+    --exec-hud-rank-border:     rgba(129, 140, 248, 0.28);
+    --exec-hud-rank-text:       #c7d2fe;
+
+    /* Super-Folder Tint Basis (Dark) */
+    --exec-sf-neuro-bg:         linear-gradient(90deg, rgba(37, 99, 235, 0.16) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%);
+    --exec-sf-psyche-bg:        linear-gradient(90deg, rgba(99, 102, 241, 0.17) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%);
+    --exec-sf-repro-bg:         linear-gradient(90deg, rgba(219, 39, 119, 0.15) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%);
+    --exec-sf-general-bg:       linear-gradient(90deg, rgba(16, 185, 129, 0.14) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%);
+    --exec-sf-custom-bg:        linear-gradient(90deg, rgba(14, 165, 233, 0.14) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%);
+
+    /* Sync mit bestehenden MedCheck-Tokens */
+    --pro-sidebar-bg:           var(--exec-sidebar-bg);
+    --pro-topbar-bg:            var(--exec-topbar-bg);
+    --pro-canvas-bg:            var(--exec-canvas);
+    --pro-card-bg:              var(--exec-surface);
+    --pro-card-hover:           #17233d;
+    --pro-subtle-bg:            var(--exec-surface-subtle);
+    --surface-canvas:           var(--exec-canvas);
+    --surface-card:             var(--exec-surface);
+    --surface-subtle:           var(--exec-surface-subtle);
+    --border-subtle:            var(--exec-border);
+    --border-hover:             var(--exec-border-hover);
+    --divider-color:            var(--exec-divider);
+    --sidebar-width:            248px;
+    --right-sidebar-width:      296px;
+    --pro-topbar-height:        58px;
 }
 
-/* --- 34.1 OBSIDIAN CANVAS & SUBTLE AMBIENT LIGHTING --- */
+/* --- 34.2 THEME TOKENS: SURGICAL SCRUBS (OP-SMARAGDGRÜN) --- */
+html[data-theme="scrubs"] {
+    --exec-canvas:              #04100e;
+    --exec-ambient:
+        radial-gradient(ellipse 75% 40% at 48% -8%, rgba(16, 185, 129, 0.14) 0%, transparent 65%),
+        radial-gradient(ellipse 45% 30% at 88% 4%, rgba(45, 212, 191, 0.09) 0%, transparent 60%);
+    --exec-sidebar-bg:          #061714;
+    --exec-sidebar-border:      rgba(52, 211, 153, 0.12);
+    --exec-sidebar-text:        #8bb8a8;
+    --exec-sidebar-text-hover:  #ecfdf5;
+    --exec-sidebar-brand:       #f0fdf4;
+    --exec-sidebar-hover-bg:    rgba(16, 185, 129, 0.08);
+    --exec-sidebar-badge-bg:    rgba(16, 185, 129, 0.13);
+    --exec-sidebar-badge-text:  #6ee7b7;
+    --exec-right-sidebar-bg:    #061714;
+
+    --exec-topbar-bg:           rgba(6, 23, 20, 0.90);
+    --exec-search-bg:           rgba(9, 30, 26, 0.92);
+    --exec-search-focus-bg:     #0c2923;
+    --exec-control-bg:          rgba(9, 30, 26, 0.92);
+    --exec-control-hover-bg:    rgba(16, 46, 40, 0.95);
+
+    --exec-surface:             #091f1b;
+    --exec-surface-grad:        linear-gradient(165deg, rgba(13, 42, 36, 0.92) 0%, rgba(8, 28, 24, 0.96) 100%);
+    --exec-surface-panel:       linear-gradient(180deg, rgba(12, 38, 33, 0.92) 0%, rgba(7, 25, 22, 0.96) 100%);
+    --exec-surface-hover:       linear-gradient(165deg, rgba(17, 54, 46, 0.95) 0%, rgba(10, 36, 31, 0.98) 100%);
+    --exec-surface-subtle:      #071916;
+    --exec-folder-body-bg:      rgba(4, 16, 14, 0.62);
+    --exec-border:              rgba(52, 211, 153, 0.15);
+    --exec-border-hover:        rgba(45, 212, 191, 0.5);
+    --exec-divider:             rgba(52, 211, 153, 0.1);
+    --exec-card-shadow:         inset 0 1px 0 rgba(167, 243, 208, 0.06), 0 6px 18px -6px rgba(2, 12, 10, 0.55);
+    --exec-card-hover-shadow:   inset 0 1px 0 rgba(167, 243, 208, 0.1), 0 14px 28px -10px rgba(16, 185, 129, 0.25);
+
+    --exec-text-strong:         #f0fdf4;
+    --exec-text-body:           #bbf7d0;
+    --exec-text-muted:          #7eb8a3;
+    --exec-text-dim:            #518574;
+
+    --exec-accent:              #10b981;
+    --exec-accent-soft:         #2dd4bf;
+    --exec-accent-deep:         #059669;
+    --exec-accent-glow:         rgba(16, 185, 129, 0.3);
+    --exec-nav-active-bg:       linear-gradient(90deg, rgba(16, 185, 129, 0.2) 0%, rgba(13, 148, 136, 0.08) 100%);
+    --exec-nav-active-border:   rgba(45, 212, 191, 0.4);
+    --exec-nav-active-text:     #ffffff;
+    --exec-nav-active-icon:     #2dd4bf;
+
+    --exec-pro-bg:              rgba(16, 185, 129, 0.2);
+    --exec-pro-text:            #6ee7b7;
+    --exec-pro-border:          rgba(52, 211, 153, 0.42);
+
+    --exec-hero-bg:             linear-gradient(118deg, #04211b 0%, #064e3b 42%, #0f766e 76%, #0d544c 100%);
+    --exec-hero-border:         rgba(52, 211, 153, 0.34);
+    --exec-hero-overlay:
+        radial-gradient(circle at 66% 45%, rgba(45, 212, 191, 0.24) 0%, transparent 45%),
+        radial-gradient(circle at 86% 52%, rgba(16, 185, 129, 0.28) 0%, transparent 48%),
+        linear-gradient(90deg, rgba(4, 33, 27, 0.92) 0%, rgba(4, 33, 27, 0.68) 48%, transparent 82%);
+    --exec-hero-shadow:         0 18px 42px -18px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(167, 243, 208, 0.16);
+    --exec-hero-cta-bg:         linear-gradient(135deg, #059669 0%, #10b981 100%);
+    --exec-hero-cta-text:       #ffffff;
+    --exec-hero-cta-border:     rgba(110, 231, 183, 0.48);
+    --exec-hero-cta-shadow:     0 6px 20px -4px rgba(16, 185, 129, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+
+    --exec-seg-bg:              rgba(6, 22, 19, 0.92);
+    --exec-seg-active-bg:       linear-gradient(135deg, #059669 0%, #10b981 100%);
+    --exec-seg-active-shadow:   0 3px 12px rgba(16, 185, 129, 0.38);
+
+    --exec-bar-current:         linear-gradient(180deg, #2dd4bf 0%, #059669 100%);
+    --exec-bar-primary:         linear-gradient(180deg, #34d399 0%, #10b981 100%);
+    --exec-bar-pastel:          linear-gradient(180deg, #5eead4 0%, #0d9488 100%);
+    --exec-bar-glow:            rgba(45, 212, 191, 0.42);
+    --exec-prog-fill:           linear-gradient(90deg, #059669 0%, #2dd4bf 100%);
+    --exec-ring-glow:           rgba(45, 212, 191, 0.3);
+    --exec-ring-track:          rgba(52, 211, 153, 0.14);
+    --exec-ring-secondary:      rgba(45, 212, 191, 0.38);
+
+    --exec-hud-xp-bg:           rgba(16, 185, 129, 0.12);
+    --exec-hud-xp-border:       rgba(52, 211, 153, 0.3);
+    --exec-hud-xp-text:         #6ee7b7;
+    --exec-hud-xp-strong:       #ecfdf5;
+    --exec-hud-rank-bg:         rgba(20, 184, 166, 0.14);
+    --exec-hud-rank-border:     rgba(45, 212, 191, 0.3);
+    --exec-hud-rank-text:       #99f6e4;
+
+    --exec-sf-neuro-bg:         linear-gradient(90deg, rgba(14, 165, 233, 0.16) 0%, rgba(10, 32, 28, 0.92) 44%, #081c18 100%);
+    --exec-sf-psyche-bg:        linear-gradient(90deg, rgba(99, 102, 241, 0.16) 0%, rgba(10, 32, 28, 0.92) 44%, #081c18 100%);
+    --exec-sf-repro-bg:         linear-gradient(90deg, rgba(236, 72, 153, 0.15) 0%, rgba(10, 32, 28, 0.92) 44%, #081c18 100%);
+    --exec-sf-general-bg:       linear-gradient(90deg, rgba(16, 185, 129, 0.2) 0%, rgba(10, 32, 28, 0.92) 44%, #081c18 100%);
+    --exec-sf-custom-bg:        linear-gradient(90deg, rgba(45, 212, 191, 0.17) 0%, rgba(10, 32, 28, 0.92) 44%, #081c18 100%);
+
+    /* Basis-App-Tokens synchronisieren */
+    --bg-color:                 #04100e;
+    --bg-main:                  #04100e;
+    --bg-surface:               #091f1b;
+    --panel-bg:                 #091f1b;
+    --card-bg:                  #091f1b;
+    --card-border:              rgba(52, 211, 153, 0.15);
+    --surface-canvas:           #04100e;
+    --surface-card:             #091f1b;
+    --surface-subtle:           #071916;
+    --border-subtle:            rgba(52, 211, 153, 0.15);
+    --border-hover:             rgba(45, 212, 191, 0.5);
+    --divider-color:            rgba(52, 211, 153, 0.1);
+    --text-strong:              #f0fdf4;
+    --text-main:                #ecfdf5;
+    --text-body:                #bbf7d0;
+    --text-muted:               #7eb8a3;
+    --text-muted-token:         #7eb8a3;
+    --text-dim:                 #518574;
+    --primary-action:           #10b981;
+    --primary-action-hover:     #34d399;
+    --accent-blue:              #10b981;
+    --accent-cyan:              #2dd4bf;
+    --accent-indigo:            #0d9488;
+    --badge-primary-bg:         rgba(16, 185, 129, 0.16);
+    --badge-primary-text:       #6ee7b7;
+    --pro-card-hover:           #0f2e28;
+    --pro-prog-fill:            #10b981;
+}
+
+/* --- 34.3 THEME TOKENS: NEURO FOCUS (TIEFES AMETHYST) --- */
+html[data-theme="neuro"] {
+    --exec-canvas:              #080512;
+    --exec-ambient:
+        radial-gradient(ellipse 75% 40% at 48% -8%, rgba(168, 85, 247, 0.15) 0%, transparent 65%),
+        radial-gradient(ellipse 45% 30% at 88% 4%, rgba(232, 121, 249, 0.09) 0%, transparent 60%);
+    --exec-sidebar-bg:          #0d081c;
+    --exec-sidebar-border:      rgba(192, 132, 252, 0.13);
+    --exec-sidebar-text:        #b09ec9;
+    --exec-sidebar-text-hover:  #faf5ff;
+    --exec-sidebar-brand:       #faf5ff;
+    --exec-sidebar-hover-bg:    rgba(192, 132, 252, 0.08);
+    --exec-sidebar-badge-bg:    rgba(168, 85, 247, 0.16);
+    --exec-sidebar-badge-text:  #d8b4fe;
+    --exec-right-sidebar-bg:    #0d081c;
+
+    --exec-topbar-bg:           rgba(13, 8, 28, 0.90);
+    --exec-search-bg:           rgba(20, 13, 41, 0.92);
+    --exec-search-focus-bg:     #1a1036;
+    --exec-control-bg:          rgba(20, 13, 41, 0.92);
+    --exec-control-hover-bg:    rgba(34, 22, 66, 0.95);
+
+    --exec-surface:             #140d29;
+    --exec-surface-grad:        linear-gradient(165deg, rgba(28, 19, 56, 0.92) 0%, rgba(18, 12, 37, 0.96) 100%);
+    --exec-surface-panel:       linear-gradient(180deg, rgba(24, 16, 48, 0.92) 0%, rgba(16, 11, 34, 0.96) 100%);
+    --exec-surface-hover:       linear-gradient(165deg, rgba(38, 26, 74, 0.95) 0%, rgba(24, 16, 48, 0.98) 100%);
+    --exec-surface-subtle:      #100a21;
+    --exec-folder-body-bg:      rgba(8, 5, 18, 0.64);
+    --exec-border:              rgba(192, 132, 252, 0.16);
+    --exec-border-hover:        rgba(216, 180, 254, 0.48);
+    --exec-divider:             rgba(192, 132, 252, 0.1);
+    --exec-card-shadow:         inset 0 1px 0 rgba(233, 213, 255, 0.06), 0 6px 18px -6px rgba(5, 2, 14, 0.58);
+    --exec-card-hover-shadow:   inset 0 1px 0 rgba(233, 213, 255, 0.1), 0 14px 28px -10px rgba(168, 85, 247, 0.28);
+
+    --exec-text-strong:         #faf5ff;
+    --exec-text-body:           #e9d5ff;
+    --exec-text-muted:          #b69cd6;
+    --exec-text-dim:            #7e679e;
+
+    --exec-accent:              #a855f7;
+    --exec-accent-soft:         #c084fc;
+    --exec-accent-deep:         #7c3aed;
+    --exec-accent-glow:         rgba(192, 132, 252, 0.3);
+    --exec-nav-active-bg:       linear-gradient(90deg, rgba(168, 85, 247, 0.22) 0%, rgba(124, 58, 237, 0.09) 100%);
+    --exec-nav-active-border:   rgba(192, 132, 252, 0.42);
+    --exec-nav-active-text:     #ffffff;
+    --exec-nav-active-icon:     #e879f9;
+
+    --exec-pro-bg:              rgba(232, 121, 249, 0.18);
+    --exec-pro-text:            #f0abfc;
+    --exec-pro-border:          rgba(232, 121, 249, 0.42);
+
+    --exec-hero-bg:             linear-gradient(118deg, #1b0c38 0%, #3b1764 42%, #5b21b6 76%, #4c1d95 100%);
+    --exec-hero-border:         rgba(192, 132, 252, 0.36);
+    --exec-hero-overlay:
+        radial-gradient(circle at 66% 45%, rgba(232, 121, 249, 0.24) 0%, transparent 45%),
+        radial-gradient(circle at 86% 52%, rgba(168, 85, 247, 0.28) 0%, transparent 48%),
+        linear-gradient(90deg, rgba(27, 12, 56, 0.92) 0%, rgba(27, 12, 56, 0.68) 48%, transparent 82%);
+    --exec-hero-shadow:         0 18px 42px -18px rgba(147, 51, 234, 0.5), inset 0 1px 0 rgba(243, 232, 255, 0.16);
+    --exec-hero-cta-bg:         linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+    --exec-hero-cta-text:       #ffffff;
+    --exec-hero-cta-border:     rgba(216, 180, 254, 0.48);
+    --exec-hero-cta-shadow:     0 6px 20px -4px rgba(147, 51, 234, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+
+    --exec-seg-bg:              rgba(13, 8, 28, 0.92);
+    --exec-seg-active-bg:       linear-gradient(135deg, #7c3aed 0%, #a855f7 100%);
+    --exec-seg-active-shadow:   0 3px 12px rgba(147, 51, 234, 0.42);
+
+    --exec-bar-current:         linear-gradient(180deg, #e879f9 0%, #7c3aed 100%);
+    --exec-bar-primary:         linear-gradient(180deg, #c084fc 0%, #9333ea 100%);
+    --exec-bar-pastel:          linear-gradient(180deg, #d8b4fe 0%, #6d28d9 100%);
+    --exec-bar-glow:            rgba(192, 132, 252, 0.45);
+    --exec-prog-fill:           linear-gradient(90deg, #7c3aed 0%, #e879f9 100%);
+    --exec-ring-glow:           rgba(192, 132, 252, 0.34);
+    --exec-ring-track:          rgba(192, 132, 252, 0.15);
+    --exec-ring-secondary:      rgba(232, 121, 249, 0.38);
+
+    --exec-hud-xp-bg:           rgba(168, 85, 247, 0.14);
+    --exec-hud-xp-border:       rgba(192, 132, 252, 0.32);
+    --exec-hud-xp-text:         #d8b4fe;
+    --exec-hud-xp-strong:       #faf5ff;
+    --exec-hud-rank-bg:         rgba(232, 121, 249, 0.14);
+    --exec-hud-rank-border:     rgba(240, 171, 252, 0.32);
+    --exec-hud-rank-text:       #f5d0fe;
+
+    --exec-sf-neuro-bg:         linear-gradient(90deg, rgba(168, 85, 247, 0.2) 0%, rgba(20, 13, 41, 0.92) 44%, #120b24 100%);
+    --exec-sf-psyche-bg:        linear-gradient(90deg, rgba(99, 102, 241, 0.18) 0%, rgba(20, 13, 41, 0.92) 44%, #120b24 100%);
+    --exec-sf-repro-bg:         linear-gradient(90deg, rgba(236, 72, 153, 0.18) 0%, rgba(20, 13, 41, 0.92) 44%, #120b24 100%);
+    --exec-sf-general-bg:       linear-gradient(90deg, rgba(16, 185, 129, 0.15) 0%, rgba(20, 13, 41, 0.92) 44%, #120b24 100%);
+    --exec-sf-custom-bg:        linear-gradient(90deg, rgba(192, 132, 252, 0.18) 0%, rgba(20, 13, 41, 0.92) 44%, #120b24 100%);
+
+    /* Basis-App-Tokens synchronisieren */
+    --bg-color:                 #080512;
+    --bg-main:                  #080512;
+    --bg-surface:               #140d29;
+    --panel-bg:                 #140d29;
+    --card-bg:                  #140d29;
+    --card-border:              rgba(192, 132, 252, 0.16);
+    --surface-canvas:           #080512;
+    --surface-card:             #140d29;
+    --surface-subtle:           #100a21;
+    --border-subtle:            rgba(192, 132, 252, 0.16);
+    --border-hover:             rgba(216, 180, 254, 0.48);
+    --divider-color:            rgba(192, 132, 252, 0.1);
+    --text-strong:              #faf5ff;
+    --text-main:                #faf5ff;
+    --text-body:                #e9d5ff;
+    --text-muted:               #b69cd6;
+    --text-muted-token:         #b69cd6;
+    --text-dim:                 #7e679e;
+    --primary-action:           #9333ea;
+    --primary-action-hover:     #a855f7;
+    --accent-blue:              #c084fc;
+    --accent-cyan:              #e879f9;
+    --accent-indigo:            #9333ea;
+    --badge-primary-bg:         rgba(168, 85, 247, 0.18);
+    --badge-primary-text:       #d8b4fe;
+    --pro-card-hover:           #1f1540;
+    --pro-prog-fill:            #c084fc;
+}
+
+/* --- 34.4 THEME TOKENS: CLEAR MODE (DAYLIGHT – NAVY-SIDEBAR & WEISSE KARTEN) --- */
+html[data-theme="daylight"] {
+    --exec-canvas:              #f4f7fb;
+    --exec-ambient:
+        radial-gradient(ellipse 75% 40% at 48% -8%, rgba(37, 99, 235, 0.05) 0%, transparent 65%);
+    --exec-sidebar-bg:          #0f172a;
+    --exec-sidebar-border:      rgba(255, 255, 255, 0.06);
+    --exec-sidebar-text:        #94a3b8;
+    --exec-sidebar-text-hover:  #ffffff;
+    --exec-sidebar-brand:       #ffffff;
+    --exec-sidebar-hover-bg:    rgba(255, 255, 255, 0.07);
+    --exec-sidebar-badge-bg:    rgba(255, 255, 255, 0.09);
+    --exec-sidebar-badge-text:  #cbd5e1;
+    --exec-right-sidebar-bg:    #f4f7fb;
+
+    --exec-topbar-bg:           rgba(255, 255, 255, 0.94);
+    --exec-search-bg:           #f8fafc;
+    --exec-search-focus-bg:     #ffffff;
+    --exec-control-bg:          #f8fafc;
+    --exec-control-hover-bg:    #eef2f8;
+
+    --exec-surface:             #ffffff;
+    --exec-surface-grad:        #ffffff;
+    --exec-surface-panel:       #ffffff;
+    --exec-surface-hover:       #f8fafc;
+    --exec-surface-subtle:      #f8fafc;
+    --exec-folder-body-bg:      #f8fafc;
+    --exec-border:              #e2e8f0;
+    --exec-border-hover:        #3b82f6;
+    --exec-divider:             #eef2f7;
+    --exec-card-shadow:         0 2px 8px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
+    --exec-card-hover-shadow:   0 12px 24px -10px rgba(37, 99, 235, 0.16), 0 2px 6px rgba(15, 23, 42, 0.04);
+
+    --exec-text-strong:         #0f172a;
+    --exec-text-body:           #334155;
+    --exec-text-muted:          #64748b;
+    --exec-text-dim:            #94a3b8;
+
+    --exec-accent:              #2563eb;
+    --exec-accent-soft:         #0ea5e9;
+    --exec-accent-deep:         #1d4ed8;
+    --exec-accent-glow:         rgba(37, 99, 235, 0.16);
+    --exec-nav-active-bg:       linear-gradient(90deg, #2563eb 0%, #3b82f6 100%);
+    --exec-nav-active-border:   rgba(96, 165, 250, 0.4);
+    --exec-nav-active-text:     #ffffff;
+    --exec-nav-active-icon:     #ffffff;
+
+    --exec-pro-bg:              rgba(99, 102, 241, 0.22);
+    --exec-pro-text:            #c7d2fe;
+    --exec-pro-border:          rgba(129, 140, 248, 0.45);
+
+    --exec-hero-bg:             linear-gradient(118deg, #1d4ed8 0%, #2563eb 42%, #0284c7 76%, #0d9488 100%);
+    --exec-hero-border:         rgba(255, 255, 255, 0.22);
+    --exec-hero-overlay:        linear-gradient(90deg, rgba(29, 78, 216, 0.65) 0%, rgba(29, 78, 216, 0.22) 55%, transparent 100%);
+    --exec-hero-shadow:         0 14px 32px -12px rgba(37, 99, 235, 0.34);
+    --exec-hero-cta-bg:         #ffffff;
+    --exec-hero-cta-text:       #0f172a;
+    --exec-hero-cta-border:     transparent;
+    --exec-hero-cta-shadow:     0 4px 14px rgba(15, 23, 42, 0.16);
+
+    --exec-seg-bg:              #e9eef6;
+    --exec-seg-active-bg:       linear-gradient(135deg, #2563eb 0%, #3b82f6 100%);
+    --exec-seg-active-shadow:   0 2px 8px rgba(37, 99, 235, 0.26);
+
+    --exec-bar-current:         linear-gradient(180deg, #0ea5e9 0%, #2563eb 100%);
+    --exec-bar-primary:         linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+    --exec-bar-pastel:          linear-gradient(180deg, #93c5fd 0%, #60a5fa 100%);
+    --exec-bar-glow:            rgba(37, 99, 235, 0.24);
+    --exec-prog-fill:           linear-gradient(90deg, #2563eb 0%, #0ea5e9 100%);
+    --exec-ring-glow:           rgba(37, 99, 235, 0.14);
+    --exec-ring-track:          #e2e8f0;
+    --exec-ring-secondary:      rgba(14, 165, 233, 0.35);
+
+    --exec-hud-xp-bg:           #eff6ff;
+    --exec-hud-xp-border:       #bfdbfe;
+    --exec-hud-xp-text:         #1d4ed8;
+    --exec-hud-xp-strong:       #1e3a8a;
+    --exec-hud-rank-bg:         #eef2ff;
+    --exec-hud-rank-border:     #c7d2fe;
+    --exec-hud-rank-text:       #4338ca;
+
+    --exec-sf-neuro-bg:         linear-gradient(90deg, rgba(59, 130, 246, 0.09) 0%, #ffffff 42%);
+    --exec-sf-psyche-bg:        linear-gradient(90deg, rgba(99, 102, 241, 0.09) 0%, #ffffff 42%);
+    --exec-sf-repro-bg:         linear-gradient(90deg, rgba(236, 72, 153, 0.09) 0%, #ffffff 42%);
+    --exec-sf-general-bg:       linear-gradient(90deg, rgba(16, 185, 129, 0.09) 0%, #ffffff 42%);
+    --exec-sf-custom-bg:        linear-gradient(90deg, rgba(14, 165, 233, 0.09) 0%, #ffffff 42%);
+}
+
+/* --- 34.5 THEME TOKENS: TROPICAL SUNDAY (WARM SAND & LAGOON) --- */
+html[data-theme="tropical"] {
+    --exec-canvas:              #fdf8f0;
+    --exec-ambient:
+        radial-gradient(ellipse 70% 38% at 15% 0%, rgba(251, 146, 60, 0.13) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 38% at 88% 4%, rgba(20, 184, 166, 0.11) 0%, transparent 60%);
+    --exec-sidebar-bg:          #fffbf4;
+    --exec-sidebar-border:      rgba(180, 118, 56, 0.18);
+    --exec-sidebar-text:        #516a6e;
+    --exec-sidebar-text-hover:  #132a2e;
+    --exec-sidebar-brand:       #132a2e;
+    --exec-sidebar-hover-bg:    rgba(13, 148, 136, 0.08);
+    --exec-sidebar-badge-bg:    rgba(13, 148, 136, 0.11);
+    --exec-sidebar-badge-text:  #0f766e;
+    --exec-right-sidebar-bg:    #fdf8f0;
+
+    --exec-topbar-bg:           rgba(255, 251, 244, 0.92);
+    --exec-search-bg:           #ffffff;
+    --exec-search-focus-bg:     #ffffff;
+    --exec-control-bg:          #ffffff;
+    --exec-control-hover-bg:    #f6efe2;
+
+    --exec-surface:             #fffdf9;
+    --exec-surface-grad:        linear-gradient(165deg, #ffffff 0%, #fffaf0 100%);
+    --exec-surface-panel:       #fffdf9;
+    --exec-surface-hover:       #fff8eb;
+    --exec-surface-subtle:      #f7f0e4;
+    --exec-folder-body-bg:      #faf4e8;
+    --exec-border:              rgba(180, 118, 56, 0.2);
+    --exec-border-hover:        #0d9488;
+    --exec-divider:             rgba(180, 118, 56, 0.14);
+    --exec-card-shadow:         0 2px 10px rgba(146, 86, 26, 0.05), 0 1px 2px rgba(13, 148, 136, 0.03);
+    --exec-card-hover-shadow:   0 12px 24px -10px rgba(13, 148, 136, 0.18), 0 2px 6px rgba(180, 83, 9, 0.06);
+
+    --exec-text-strong:         #132a2e;
+    --exec-text-body:           #335156;
+    --exec-text-muted:          #587377;
+    --exec-text-dim:            #7e979b;
+
+    --exec-accent:              #0d9488;
+    --exec-accent-soft:         #14b8a6;
+    --exec-accent-deep:         #0f766e;
+    --exec-accent-glow:         rgba(13, 148, 136, 0.2);
+    --exec-nav-active-bg:       linear-gradient(90deg, rgba(13, 148, 136, 0.14) 0%, rgba(20, 184, 166, 0.06) 100%);
+    --exec-nav-active-border:   rgba(13, 148, 136, 0.38);
+    --exec-nav-active-text:     #0f766e;
+    --exec-nav-active-icon:     #0d9488;
+
+    --exec-pro-bg:              rgba(234, 88, 12, 0.12);
+    --exec-pro-text:            #c2410c;
+    --exec-pro-border:          rgba(234, 88, 12, 0.34);
+
+    --exec-hero-bg:             linear-gradient(118deg, #0f5f5c 0%, #0d9488 48%, #0891b2 80%, #d97706 118%);
+    --exec-hero-border:         rgba(255, 255, 255, 0.28);
+    --exec-hero-overlay:
+        radial-gradient(circle at 82% 24%, rgba(251, 191, 36, 0.26) 0%, transparent 48%),
+        linear-gradient(90deg, rgba(15, 95, 92, 0.68) 0%, rgba(13, 148, 136, 0.2) 55%, transparent 100%);
+    --exec-hero-shadow:         0 14px 32px -12px rgba(13, 148, 136, 0.34);
+    --exec-hero-cta-bg:         #ffffff;
+    --exec-hero-cta-text:       #0f3d3e;
+    --exec-hero-cta-border:     transparent;
+    --exec-hero-cta-shadow:     0 4px 14px rgba(15, 61, 62, 0.18);
+
+    --exec-seg-bg:              #f3eadb;
+    --exec-seg-active-bg:       linear-gradient(135deg, #0f766e 0%, #0d9488 100%);
+    --exec-seg-active-shadow:   0 2px 8px rgba(13, 148, 136, 0.28);
+
+    --exec-bar-current:         linear-gradient(180deg, #14b8a6 0%, #0f766e 100%);
+    --exec-bar-primary:         linear-gradient(180deg, #2dd4bf 0%, #0d9488 100%);
+    --exec-bar-pastel:          linear-gradient(180deg, #fdba74 0%, #f59e0b 100%);
+    --exec-bar-glow:            rgba(13, 148, 136, 0.28);
+    --exec-prog-fill:           linear-gradient(90deg, #0d9488 0%, #f59e0b 100%);
+    --exec-ring-glow:           rgba(13, 148, 136, 0.18);
+    --exec-ring-track:          #ebe0cf;
+    --exec-ring-secondary:      rgba(234, 88, 12, 0.35);
+
+    --exec-hud-xp-bg:           #f0fdfa;
+    --exec-hud-xp-border:       #99f6e4;
+    --exec-hud-xp-text:         #0f766e;
+    --exec-hud-xp-strong:       #115e59;
+    --exec-hud-rank-bg:         #fff7ed;
+    --exec-hud-rank-border:     #fed7aa;
+    --exec-hud-rank-text:       #c2410c;
+
+    --exec-sf-neuro-bg:         linear-gradient(90deg, rgba(13, 148, 136, 0.11) 0%, #fffdf9 44%);
+    --exec-sf-psyche-bg:        linear-gradient(90deg, rgba(234, 88, 12, 0.10) 0%, #fffdf9 44%);
+    --exec-sf-repro-bg:         linear-gradient(90deg, rgba(225, 29, 72, 0.09) 0%, #fffdf9 44%);
+    --exec-sf-general-bg:       linear-gradient(90deg, rgba(5, 150, 105, 0.10) 0%, #fffdf9 44%);
+    --exec-sf-custom-bg:        linear-gradient(90deg, rgba(8, 145, 178, 0.10) 0%, #fffdf9 44%);
+
+    /* Basis-App-Tokens harmonisieren */
+    --bg-color:                 #fdf8f0;
+    --bg-main:                  #fdf8f0;
+    --bg-surface:               #fffdf9;
+    --panel-bg:                 #fffdf9;
+    --card-bg:                  #fffdf9;
+    --card-border:              rgba(180, 118, 56, 0.22);
+    --surface-canvas:           #fdf8f0;
+    --surface-card:             #fffdf9;
+    --surface-subtle:           #f7f0e4;
+    --border-subtle:            rgba(180, 118, 56, 0.2);
+    --border-hover:             #0d9488;
+    --divider-color:            rgba(180, 118, 56, 0.14);
+    --text-strong:              #132a2e;
+    --text-main:                #132a2e;
+    --text-body:                #335156;
+    --text-muted:               #587377;
+    --text-muted-token:         #587377;
+    --text-dim:                 #7e979b;
+    --primary-action:           #0d9488;
+    --primary-action-hover:     #0f766e;
+    --accent-blue:              #0d9488;
+    --accent-cyan:              #0891b2;
+    --accent-indigo:            #ea580c;
+    --badge-primary-bg:         rgba(13, 148, 136, 0.12);
+    --badge-primary-text:       #0f766e;
+    --pro-card-hover:           #fff8eb;
+    --pro-prog-fill:            #0d9488;
+    --sr-red:                   #dc2626;
+    --sr-red-border:            rgba(220, 38, 38, 0.34);
+    --sr-red-hover:             rgba(220, 38, 38, 0.7);
+    --sr-amber:                 #d97706;
+    --sr-amber-border:          rgba(217, 119, 6, 0.38);
+    --sr-amber-hover:           rgba(217, 119, 6, 0.72);
+    --sr-green:                 #059669;
+    --sr-green-border:          rgba(5, 150, 105, 0.34);
+    --sr-green-hover:           rgba(5, 150, 105, 0.68);
+}
+
+/* ==========================================================================
+   34.6 TOKEN-GESTEUERTE EXECUTIVE KOMPONENTEN (AUTOMATISCH FÜR ALLE 5 THEMES!)
+   ========================================================================== */
+
 body.bento-app-shell {
     background-color: var(--exec-canvas) !important;
-    background-image:
-        radial-gradient(ellipse 75% 40% at 48% -8%, rgba(37, 99, 235, 0.11) 0%, transparent 65%),
-        radial-gradient(ellipse 45% 30% at 88% 4%, rgba(14, 165, 233, 0.07) 0%, transparent 60%) !important;
-    color: #f8fafc;
+    background-image: var(--exec-ambient) !important;
+    color: var(--exec-text-strong) !important;
 }
 
-/* --- 34.2 LEFT SIDEBAR: PRO BADGE, GLASS ACTIVE NAV & FOLDER TREE --- */
+/* --- Linke Sidebar --- */
 .bento-left-sidebar {
-    background: var(--exec-sidebar) !important;
-    border-right: 1px solid rgba(255, 255, 255, 0.065) !important;
+    background: var(--exec-sidebar-bg) !important;
+    border-right: 1px solid var(--exec-sidebar-border) !important;
     padding: 14px 12px 16px 12px !important;
 }
 
 .bento-left-sidebar .brand {
     padding: 4px 8px 12px 8px !important;
     margin-bottom: 14px !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    border-bottom: 1px solid var(--exec-sidebar-border);
     font-size: 0.98rem !important;
     font-weight: 800 !important;
     letter-spacing: -0.02em !important;
+    color: var(--exec-sidebar-brand) !important;
 }
 
 .bento-left-sidebar .bento-sparkle-logo {
     width: 28px !important;
     height: 28px !important;
     border-radius: 8px !important;
-    background: linear-gradient(135deg, #2563eb 0%, #38bdf8 100%) !important;
-    box-shadow: 0 0 18px rgba(56, 189, 248, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+    background: linear-gradient(135deg, var(--exec-accent-deep) 0%, var(--exec-accent-soft) 100%) !important;
+    box-shadow: 0 0 16px var(--exec-accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
 .bento-left-sidebar .brand-badge {
@@ -11077,22 +11620,19 @@ body.bento-app-shell {
     font-weight: 800 !important;
     letter-spacing: 0.08em !important;
     text-transform: uppercase;
-    background: rgba(99, 102, 241, 0.18) !important;
-    color: #a5b4fc !important;
-    border: 1px solid rgba(129, 140, 248, 0.38) !important;
-    box-shadow: 0 0 12px rgba(99, 102, 241, 0.18);
+    background: var(--exec-pro-bg) !important;
+    color: var(--exec-pro-text) !important;
+    border: 1px solid var(--exec-pro-border) !important;
 }
 
-.bento-left-sidebar .nav-links {
-    gap: 3px !important;
-}
+.bento-left-sidebar .nav-links { gap: 3px !important; }
 
 .bento-left-sidebar .nav-item {
     padding: 8px 11px !important;
     border-radius: 9px !important;
     font-size: 0.81rem !important;
     font-weight: 600 !important;
-    color: #8fa0b8 !important;
+    color: var(--exec-sidebar-text) !important;
     border: 1px solid transparent !important;
     transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
 }
@@ -11100,23 +11640,23 @@ body.bento-app-shell {
 .bento-left-sidebar .nav-item svg {
     width: 16px !important;
     height: 16px !important;
-    opacity: 0.72 !important;
+    opacity: 0.78 !important;
 }
 
 .bento-left-sidebar .nav-item:hover {
-    background: rgba(255, 255, 255, 0.045) !important;
-    color: #f1f5f9 !important;
+    background: var(--exec-sidebar-hover-bg) !important;
+    color: var(--exec-sidebar-text-hover) !important;
 }
 
 .bento-left-sidebar .nav-item.active {
-    background: linear-gradient(90deg, rgba(56, 189, 248, 0.16) 0%, rgba(37, 99, 235, 0.08) 100%) !important;
-    border: 1px solid rgba(56, 189, 248, 0.36) !important;
-    color: #ffffff !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 16px -4px rgba(14, 165, 233, 0.28) !important;
+    background: var(--exec-nav-active-bg) !important;
+    border: 1px solid var(--exec-nav-active-border) !important;
+    color: var(--exec-nav-active-text) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 16px -4px var(--exec-accent-glow) !important;
 }
 
 .bento-left-sidebar .nav-item.active svg {
-    color: #38bdf8 !important;
+    color: var(--exec-nav-active-icon) !important;
     opacity: 1 !important;
 }
 
@@ -11129,33 +11669,40 @@ body.bento-app-shell {
     padding: 0 6px !important;
     font-size: 0.64rem !important;
     background: rgba(245, 158, 11, 0.16) !important;
-    color: #fbbf24 !important;
+    color: #f59e0b !important;
     border: 1px solid rgba(245, 158, 11, 0.35) !important;
 }
 
-/* Left Sidebar Bookshelf (Fachbereiche) */
+/* Bookshelf in der linken Sidebar */
 .bento-left-sidebar .bookshelf-header-row {
     margin-top: 14px !important;
     padding: 12px 6px 6px 6px !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+    border-top: 1px solid var(--exec-sidebar-border) !important;
 }
 
 .bento-left-sidebar .bookshelf-title {
     font-size: 0.64rem !important;
     font-weight: 800 !important;
     letter-spacing: 0.09em !important;
-    color: #64748b !important;
+    color: var(--exec-sidebar-text) !important;
 }
 
 .bento-left-sidebar .bookshelf-super-header,
 .bento-left-sidebar .folder-header {
     padding: 6px 8px !important;
     border-radius: 8px !important;
+    background: transparent !important;
 }
 
 .bento-left-sidebar .bookshelf-super-header:hover,
 .bento-left-sidebar .folder-header:hover {
-    background: rgba(255, 255, 255, 0.05) !important;
+    background: var(--exec-sidebar-hover-bg) !important;
+}
+
+.bento-left-sidebar .bookshelf-super-title,
+.bento-left-sidebar .folder-title-text {
+    color: var(--exec-sidebar-text-hover) !important;
+    opacity: 0.9;
 }
 
 .bookshelf-domain-icon {
@@ -11166,15 +11713,12 @@ body.bento-app-shell {
     justify-content: center;
     flex-shrink: 0;
 }
-.bookshelf-domain-icon svg {
-    width: 14px;
-    height: 14px;
-}
-.bookshelf-domain-icon.accent-neuro   { color: #60a5fa; }
-.bookshelf-domain-icon.accent-psyche  { color: #a5b4fc; }
-.bookshelf-domain-icon.accent-repro   { color: #f472b6; }
-.bookshelf-domain-icon.accent-general { color: #34d399; }
-.bookshelf-domain-icon.accent-custom  { color: #38bdf8; }
+.bookshelf-domain-icon svg { width: 14px; height: 14px; }
+.bookshelf-domain-icon.accent-neuro   { color: #3b82f6; }
+.bookshelf-domain-icon.accent-psyche  { color: #818cf8; }
+.bookshelf-domain-icon.accent-repro   { color: #ec4899; }
+.bookshelf-domain-icon.accent-general { color: #10b981; }
+.bookshelf-domain-icon.accent-custom  { color: var(--exec-accent-soft); }
 
 .bento-left-sidebar .bookshelf-super-badge,
 .bento-left-sidebar .folder-badge-mini {
@@ -11185,15 +11729,15 @@ body.bento-app-shell {
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
-    background: rgba(148, 163, 184, 0.1) !important;
-    border: 1px solid rgba(148, 163, 184, 0.12) !important;
-    color: #94a3b8 !important;
+    background: var(--exec-sidebar-badge-bg) !important;
+    border: 1px solid var(--exec-sidebar-border) !important;
+    color: var(--exec-sidebar-badge-text) !important;
     font-size: 0.64rem !important;
     font-weight: 700 !important;
 }
 
 .bento-left-sidebar .bookshelf-super-body {
-    border-left: 1px solid rgba(148, 163, 184, 0.14) !important;
+    border-left: 1px solid var(--exec-sidebar-border) !important;
     margin-left: 13px !important;
     padding-left: 6px !important;
 }
@@ -11204,42 +11748,47 @@ body.bento-app-shell {
     padding-left: 0 !important;
 }
 
-/* --- 34.3 TOPBAR: FLOATING GLASS SEARCH & EXECUTIVE HUD PILLS --- */
+.bento-left-sidebar .bento-sidebar-settings {
+    border-top-color: var(--exec-sidebar-border) !important;
+}
+
+/* --- Topbar & Search Pill & HUD --- */
 .bento-topbar,
 .bento-profile-topbar {
-    background: var(--exec-topbar) !important;
+    background: var(--exec-topbar-bg) !important;
     backdrop-filter: blur(18px) !important;
     -webkit-backdrop-filter: blur(18px) !important;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.065) !important;
+    border-bottom: 1px solid var(--exec-border) !important;
 }
 
 .bento-global-search-pill {
     max-width: 440px !important;
-    background: rgba(15, 22, 40, 0.92) !important;
-    border: 1px solid rgba(148, 163, 184, 0.16) !important;
+    background: var(--exec-search-bg) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 10px !important;
     padding: 7px 12px !important;
     transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease !important;
 }
 
 .bento-global-search-pill:focus-within {
-    background: #111a30 !important;
-    border-color: rgba(56, 189, 248, 0.5) !important;
-    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12) !important;
+    background: var(--exec-search-focus-bg) !important;
+    border-color: var(--exec-border-hover) !important;
+    box-shadow: 0 0 0 3px var(--exec-accent-glow) !important;
 }
 
+.bento-search-input { color: var(--exec-text-strong) !important; }
+.bento-search-input::placeholder { color: var(--exec-text-muted) !important; }
+
 .bento-kbd-badge {
-    background: rgba(255, 255, 255, 0.06) !important;
-    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    background: var(--exec-surface-subtle) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 5px !important;
-    color: #94a3b8 !important;
+    color: var(--exec-text-muted) !important;
     font-size: 0.65rem !important;
     padding: 2px 6px !important;
 }
 
-.bento-topbar .user-hud {
-    gap: 8px !important;
-}
+.bento-topbar .user-hud { gap: 8px !important; }
 
 .bento-topbar .hud-stat {
     height: 32px !important;
@@ -11251,73 +11800,63 @@ body.bento-app-shell {
 }
 
 .bento-topbar .hud-stat.streak-stat {
-    background: rgba(245, 158, 11, 0.1) !important;
-    border: 1px solid rgba(245, 158, 11, 0.26) !important;
-    color: #fbbf24 !important;
+    background: rgba(245, 158, 11, 0.12) !important;
+    border: 1px solid rgba(245, 158, 11, 0.28) !important;
+    color: #d97706 !important;
 }
-.bento-topbar .hud-stat.streak-stat strong {
-    color: #fcd34d !important;
-}
+.bento-topbar .hud-stat.streak-stat strong { color: #f59e0b !important; }
+html[data-theme="daylight"] .bento-topbar .hud-stat.streak-stat strong,
+html[data-theme="tropical"] .bento-topbar .hud-stat.streak-stat strong { color: #b45309 !important; }
 
 .bento-topbar .hud-stat.xp-stat {
-    background: rgba(59, 130, 246, 0.1) !important;
-    border: 1px solid rgba(59, 130, 246, 0.25) !important;
-    color: #93c5fd !important;
+    background: var(--exec-hud-xp-bg) !important;
+    border: 1px solid var(--exec-hud-xp-border) !important;
+    color: var(--exec-hud-xp-text) !important;
 }
-.bento-topbar .hud-stat.xp-stat strong {
-    color: #e0f2fe !important;
-}
+.bento-topbar .hud-stat.xp-stat strong { color: var(--exec-hud-xp-strong) !important; }
 
 .bento-topbar .hud-stat.rank-stat {
     display: inline-flex !important;
-    background: rgba(99, 102, 241, 0.12) !important;
-    border: 1px solid rgba(129, 140, 248, 0.28) !important;
-    color: #c7d2fe !important;
+    background: var(--exec-hud-rank-bg) !important;
+    border: 1px solid var(--exec-hud-rank-border) !important;
+    color: var(--exec-hud-rank-text) !important;
 }
-.bento-topbar .hud-stat.rank-stat strong {
-    color: #e0e7ff !important;
-    font-weight: 700 !important;
-}
+.bento-topbar .hud-stat.rank-stat strong { color: var(--exec-hud-rank-text) !important; font-weight: 700 !important; }
 
 .bento-icon-circle-btn,
 .bento-utility-circle {
     width: 32px !important;
     height: 32px !important;
     border-radius: 9px !important;
-    background: rgba(15, 22, 40, 0.9) !important;
-    border: 1px solid rgba(148, 163, 184, 0.16) !important;
-    color: #cbd5e1 !important;
+    background: var(--exec-control-bg) !important;
+    border: 1px solid var(--exec-border) !important;
+    color: var(--exec-text-body) !important;
 }
 .bento-icon-circle-btn:hover,
 .bento-utility-circle:hover {
-    border-color: rgba(56, 189, 248, 0.45) !important;
-    color: #ffffff !important;
-    background: rgba(30, 41, 59, 0.9) !important;
+    border-color: var(--exec-border-hover) !important;
+    color: var(--exec-text-strong) !important;
+    background: var(--exec-control-hover-bg) !important;
 }
 
-/* --- 34.4 SIGNATURE HERO BANNER (NEURAL NETWORK + DNA GLASS ARTWORK) --- */
+/* --- Hero Banner (Theme-Adaptive Neural-DNA Artwork) --- */
 .bento-hero-banner {
     position: relative !important;
     border-radius: 16px !important;
-    background: linear-gradient(118deg, #0b1633 0%, #102452 38%, #142c61 68%, #0d2e4c 100%) !important;
-    border: 1px solid rgba(96, 165, 250, 0.28) !important;
+    background: var(--exec-hero-bg) !important;
+    border: 1px solid var(--exec-hero-border) !important;
     padding: 24px 28px !important;
     min-height: 142px !important;
     margin-bottom: 14px !important;
     overflow: hidden !important;
-    box-shadow:
-        0 18px 42px -18px rgba(37, 99, 235, 0.48),
-        inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+    box-shadow: var(--exec-hero-shadow) !important;
 }
 
 .bento-hero-banner::before {
     content: "";
     position: absolute;
     inset: 0;
-    background:
-        radial-gradient(circle at 66% 45%, rgba(56, 189, 248, 0.24) 0%, transparent 45%),
-        radial-gradient(circle at 86% 52%, rgba(129, 140, 248, 0.26) 0%, transparent 48%),
-        linear-gradient(90deg, rgba(11, 22, 51, 0.94) 0%, rgba(11, 22, 51, 0.72) 48%, transparent 82%);
+    background: var(--exec-hero-overlay);
     z-index: 1;
     pointer-events: none;
 }
@@ -11341,30 +11880,27 @@ body.bento-app-shell {
     display: block !important;
     font-size: 0.82rem !important;
     font-weight: 500 !important;
-    color: rgba(203, 213, 225, 0.84) !important;
+    color: rgba(255, 255, 255, 0.86) !important;
     margin: 0 0 16px 0 !important;
     line-height: 1.45 !important;
 }
 
-.bento-hero-actions {
-    gap: 10px !important;
-}
+.bento-hero-actions { gap: 10px !important; }
 
 .bento-hero-cta-btn {
     border-radius: 9px !important;
     padding: 9px 18px !important;
     font-size: 0.81rem !important;
     font-weight: 700 !important;
-    background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%) !important;
-    color: #ffffff !important;
-    border: 1px solid rgba(147, 197, 253, 0.42) !important;
-    box-shadow: 0 6px 20px -4px rgba(37, 99, 235, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+    background: var(--exec-hero-cta-bg) !important;
+    color: var(--exec-hero-cta-text) !important;
+    border: 1px solid var(--exec-hero-cta-border) !important;
+    box-shadow: var(--exec-hero-cta-shadow) !important;
     transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease !important;
 }
 .bento-hero-cta-btn:hover {
     transform: translateY(-1px) !important;
-    filter: brightness(1.08);
-    box-shadow: 0 10px 26px -4px rgba(59, 130, 246, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+    filter: brightness(1.06);
 }
 
 .bento-hero-secondary-btn {
@@ -11372,15 +11908,14 @@ body.bento-app-shell {
     padding: 9px 15px !important;
     font-size: 0.8rem !important;
     font-weight: 600 !important;
-    background: rgba(15, 23, 42, 0.52) !important;
-    border: 1px solid rgba(148, 163, 184, 0.28) !important;
-    color: #e2e8f0 !important;
+    background: rgba(15, 23, 42, 0.34) !important;
+    border: 1px solid rgba(255, 255, 255, 0.28) !important;
+    color: #ffffff !important;
     backdrop-filter: blur(10px) !important;
 }
 .bento-hero-secondary-btn:hover {
-    background: rgba(30, 41, 59, 0.72) !important;
-    border-color: rgba(147, 197, 253, 0.48) !important;
-    color: #ffffff !important;
+    background: rgba(15, 23, 42, 0.5) !important;
+    border-color: rgba(255, 255, 255, 0.45) !important;
 }
 
 .bento-hero-sparkles.exec-neural-dna-art {
@@ -11395,7 +11930,7 @@ body.bento-app-shell {
     opacity: 0.94;
 }
 
-/* --- 34.5 3-COLUMN SUPER-FOLDER PROGRESS STRIP --- */
+/* --- 3-Spalten Mini-Fortschritt --- */
 .bento-mini-cards-grid {
     display: grid !important;
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
@@ -11404,29 +11939,41 @@ body.bento-app-shell {
 }
 
 .bento-mini-card.bento-mini-card-clean {
-    background: linear-gradient(180deg, rgba(18, 26, 46, 0.9) 0%, rgba(13, 19, 35, 0.95) 100%) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
+    background: var(--exec-surface-panel) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 12px !important;
     padding: 13px 16px !important;
     gap: 10px !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 4px 14px rgba(2, 6, 23, 0.35) !important;
+    box-shadow: var(--exec-card-shadow) !important;
 }
 
 .bento-mini-card.bento-mini-card-clean:hover {
-    border-color: rgba(96, 165, 250, 0.4) !important;
-    background: linear-gradient(180deg, rgba(22, 33, 58, 0.95) 0%, rgba(15, 22, 40, 0.98) 100%) !important;
+    border-color: var(--exec-border-hover) !important;
+    background: var(--exec-surface-hover) !important;
 }
+
+.bento-mini-card .bento-mini-title { color: var(--exec-text-strong) !important; }
+.bento-mini-card .bento-mini-fraction { color: var(--exec-text-muted) !important; }
+.bento-mini-card .bento-mini-progress-track { background: var(--exec-ring-track) !important; }
 
 .bento-mini-card[data-super-accent="neuro"] .bento-mini-progress-fill   { background: linear-gradient(90deg, #2563eb, #38bdf8); }
 .bento-mini-card[data-super-accent="psyche"] .bento-mini-progress-fill  { background: linear-gradient(90deg, #6366f1, #a78bfa); }
 .bento-mini-card[data-super-accent="repro"] .bento-mini-progress-fill   { background: linear-gradient(90deg, #db2777, #f472b6); }
 .bento-mini-card[data-super-accent="general"] .bento-mini-progress-fill { background: linear-gradient(90deg, #059669, #34d399); }
+.bento-mini-card[data-super-accent="custom"] .bento-mini-progress-fill  { background: var(--exec-prog-fill); }
 
-/* --- 34.6 "DEINE LESELISTE" – 4-COLUMN EXECUTIVE BENTO CASE CARDS --- */
+/* --- "Deine Leseliste" – 4-Spalten Executive Bento Grid --- */
+.bento-lesson-table-card {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+}
+
 .bento-section-title {
     font-size: 0.92rem !important;
     font-weight: 700 !important;
-    color: #e2e8f0 !important;
+    color: var(--exec-text-strong) !important;
     letter-spacing: -0.01em !important;
 }
 
@@ -11444,9 +11991,9 @@ body.bento-app-shell {
     gap: 12px !important;
     padding: 15px 16px !important;
     border-radius: 13px !important;
-    background: linear-gradient(165deg, rgba(20, 29, 50, 0.92) 0%, rgba(13, 19, 34, 0.96) 100%) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 6px 18px -6px rgba(2, 6, 23, 0.5) !important;
+    background: var(--exec-surface-grad) !important;
+    border: 1px solid var(--exec-border) !important;
+    box-shadow: var(--exec-card-shadow) !important;
     min-height: 134px;
     position: relative;
     overflow: hidden;
@@ -11455,8 +12002,9 @@ body.bento-app-shell {
 
 .bento-lesson-table tbody tr.sr-lesson-row.exec-lesson-card:hover {
     transform: translateY(-2px) !important;
-    border-color: rgba(56, 189, 248, 0.42) !important;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 28px -10px rgba(14, 165, 233, 0.22) !important;
+    border-color: var(--exec-border-hover) !important;
+    background: var(--exec-surface-hover) !important;
+    box-shadow: var(--exec-card-hover-shadow) !important;
 }
 
 .bento-lesson-table tbody tr.sr-lesson-row.exec-lesson-card td {
@@ -11466,16 +12014,12 @@ body.bento-app-shell {
     border: none !important;
 }
 
-.exec-lesson-head {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
+.exec-lesson-head { display: flex; flex-direction: column; gap: 4px; }
 
 .exec-lesson-title {
     font-size: 0.83rem;
     font-weight: 700;
-    color: #f8fafc;
+    color: var(--exec-text-strong);
     line-height: 1.38;
     display: -webkit-box;
     -webkit-line-clamp: 2;
@@ -11486,7 +12030,7 @@ body.bento-app-shell {
 .exec-lesson-sub {
     font-size: 0.71rem;
     font-weight: 500;
-    color: #64748b;
+    color: var(--exec-text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -11498,7 +12042,7 @@ body.bento-app-shell {
     gap: 6px;
     margin-top: auto;
     padding-top: 8px;
-    border-top: 1px solid rgba(148, 163, 184, 0.08);
+    border-top: 1px solid var(--exec-divider);
 }
 
 .exec-lesson-pills-row {
@@ -11520,44 +12064,37 @@ body.bento-app-shell {
     white-space: nowrap;
 }
 
-.exec-pill-diff-basic {
-    background: rgba(56, 189, 248, 0.14);
-    color: #7dd3fc;
-    border: 1px solid rgba(56, 189, 248, 0.26);
-}
-.exec-pill-diff-mid {
-    background: rgba(245, 158, 11, 0.15);
-    color: #fbbf24;
-    border: 1px solid rgba(245, 158, 11, 0.3);
-}
-.exec-pill-diff-hard {
-    background: rgba(244, 63, 94, 0.15);
-    color: #fda4af;
-    border: 1px solid rgba(244, 63, 94, 0.3);
-}
-.exec-pill-diff-done {
-    background: rgba(16, 185, 129, 0.15);
-    color: #6ee7b7;
-    border: 1px solid rgba(16, 185, 129, 0.3);
-}
-.exec-pill-muted {
-    background: rgba(148, 163, 184, 0.1);
-    color: #94a3b8;
-    border: 1px solid rgba(148, 163, 184, 0.14);
-    font-family: 'JetBrains Mono', monospace;
-}
+.exec-pill-diff-basic { background: rgba(14, 165, 233, 0.14); color: #38bdf8; border: 1px solid rgba(14, 165, 233, 0.28); }
+.exec-pill-diff-mid   { background: rgba(245, 158, 11, 0.14); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }
+.exec-pill-diff-hard  { background: rgba(244, 63, 94, 0.14);  color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.3); }
+.exec-pill-diff-done  { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.3); }
+.exec-pill-muted      { background: var(--exec-surface-subtle); color: var(--exec-text-muted); border: 1px solid var(--exec-border); font-family: 'JetBrains Mono', monospace; }
 
-/* --- 34.7 VISITE BAR & SEGMENTED SWITCHER --- */
+html[data-theme="daylight"] .exec-pill-diff-basic,
+html[data-theme="tropical"] .exec-pill-diff-basic { color: #0369a1; }
+html[data-theme="daylight"] .exec-pill-diff-mid,
+html[data-theme="tropical"] .exec-pill-diff-mid   { color: #b45309; }
+html[data-theme="daylight"] .exec-pill-diff-hard,
+html[data-theme="tropical"] .exec-pill-diff-hard  { color: #be123c; }
+html[data-theme="daylight"] .exec-pill-diff-done,
+html[data-theme="tropical"] .exec-pill-diff-done  { color: #047857; }
+
+/* --- Visite-Leiste & Segmented Switcher --- */
 .sr-minimal-bar {
-    background: linear-gradient(90deg, rgba(15, 22, 40, 0.94) 0%, rgba(19, 29, 51, 0.9) 100%) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
+    background: var(--exec-surface-panel) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 12px !important;
     padding: 10px 16px !important;
+    box-shadow: var(--exec-card-shadow) !important;
 }
 
+.sr-minimal-title { color: var(--exec-text-strong) !important; }
+.sr-minimal-focus { background: var(--exec-surface-subtle) !important; border-color: var(--exec-border) !important; color: var(--exec-text-muted) !important; }
+.sr-dot-count { color: var(--exec-text-body) !important; }
+
 .dashboard-subbar .segmented-control {
-    background: rgba(12, 18, 34, 0.9) !important;
-    border: 1px solid rgba(148, 163, 184, 0.15) !important;
+    background: var(--exec-seg-bg) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 10px !important;
     padding: 3px !important;
 }
@@ -11567,69 +12104,79 @@ body.bento-app-shell {
     border-radius: 7px !important;
     font-size: 0.78rem !important;
     font-weight: 700 !important;
-    color: #94a3b8 !important;
+    color: var(--exec-text-muted) !important;
 }
 
 .dashboard-subbar .segmented-btn.active {
-    background: linear-gradient(135deg, #2563eb 0%, #3b82f6 100%) !important;
+    background: var(--exec-seg-active-bg) !important;
     color: #ffffff !important;
-    box-shadow: 0 3px 12px rgba(37, 99, 235, 0.4) !important;
+    border-color: transparent !important;
+    box-shadow: var(--exec-seg-active-shadow) !important;
 }
 
-/* --- 34.8 COLOR-CODED FULL-WIDTH SUPER-FOLDER ACCORDIONS (SIGNATURE MOCKUP LOOK) --- */
+/* Primary Buttons harmonisieren mit Theme-Akzent */
+.action-btn:not(.secondary):not(.mc-dialog-btn-danger),
+.btn-primary {
+    background: var(--exec-seg-active-bg) !important;
+    border-color: transparent !important;
+    color: #ffffff !important;
+}
+
+/* --- Farbcodierte Super-Folder Accordions (Theme-Kompatibel) --- */
 .super-folder {
     border-radius: 13px !important;
     margin-bottom: 10px !important;
     overflow: hidden !important;
-    background: #0e1526 !important;
-    border: 1px solid rgba(148, 163, 184, 0.16) !important;
-    box-shadow: 0 4px 16px -6px rgba(2, 6, 23, 0.55) !important;
+    background: var(--exec-surface) !important;
+    border: 1px solid var(--exec-border) !important;
+    box-shadow: var(--exec-card-shadow) !important;
     transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease !important;
 }
 
 .super-folder[data-super-accent="neuro"] {
     border-color: rgba(59, 130, 246, 0.34) !important;
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.16) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%) !important;
+    background: var(--exec-sf-neuro-bg) !important;
     --sf-accent: #3b82f6;
     --sf-accent-light: #60a5fa;
 }
 .super-folder[data-super-accent="psyche"] {
     border-color: rgba(129, 140, 248, 0.34) !important;
-    background: linear-gradient(90deg, rgba(99, 102, 241, 0.17) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%) !important;
+    background: var(--exec-sf-psyche-bg) !important;
     --sf-accent: #6366f1;
     --sf-accent-light: #a5b4fc;
 }
 .super-folder[data-super-accent="repro"] {
     border-color: rgba(236, 72, 153, 0.34) !important;
-    background: linear-gradient(90deg, rgba(219, 39, 119, 0.15) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%) !important;
+    background: var(--exec-sf-repro-bg) !important;
     --sf-accent: #ec4899;
     --sf-accent-light: #f472b6;
 }
 .super-folder[data-super-accent="general"] {
     border-color: rgba(16, 185, 129, 0.32) !important;
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.14) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%) !important;
+    background: var(--exec-sf-general-bg) !important;
     --sf-accent: #10b981;
     --sf-accent-light: #34d399;
 }
 .super-folder[data-super-accent="custom"] {
-    border-color: rgba(56, 189, 248, 0.32) !important;
-    background: linear-gradient(90deg, rgba(14, 165, 233, 0.14) 0%, rgba(15, 22, 40, 0.92) 44%, #0d1424 100%) !important;
-    --sf-accent: #0ea5e9;
-    --sf-accent-light: #38bdf8;
+    border-color: var(--exec-border-hover) !important;
+    background: var(--exec-sf-custom-bg) !important;
+    --sf-accent: var(--exec-accent);
+    --sf-accent-light: var(--exec-accent-soft);
 }
 
 .super-folder:hover {
-    border-color: var(--sf-accent-light, rgba(96, 165, 250, 0.5)) !important;
-    box-shadow: 0 8px 24px -8px rgba(2, 6, 23, 0.7) !important;
+    border-color: var(--sf-accent-light, var(--exec-border-hover)) !important;
+    box-shadow: var(--exec-card-hover-shadow) !important;
 }
 
 .super-folder-header {
     padding: 14px 18px !important;
     background: transparent !important;
+    border-bottom: none !important;
     gap: 14px !important;
 }
 .super-folder-header:hover {
-    background: rgba(255, 255, 255, 0.025) !important;
+    background: rgba(148, 163, 184, 0.05) !important;
 }
 
 .super-folder-title {
@@ -11646,70 +12193,30 @@ body.bento-app-shell {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--sf-accent-light, #60a5fa);
+    background: var(--exec-surface-subtle);
+    border: 1px solid var(--exec-border);
+    color: var(--sf-accent-light, var(--exec-accent));
     flex-shrink: 0;
 }
-.super-domain-badge-icon svg {
-    width: 16px;
-    height: 16px;
+html[data-theme="daylight"] .super-domain-badge-icon,
+html[data-theme="tropical"] .super-domain-badge-icon {
+    color: var(--sf-accent, var(--exec-accent));
 }
+.super-domain-badge-icon svg { width: 16px; height: 16px; }
 
-.super-folder-title-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-}
+.super-folder-title-stack { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.super-folder-name-main { font-size: 0.92rem; font-weight: 700; color: var(--exec-text-strong); line-height: 1.25; }
+.super-folder-submeta { font-family: 'JetBrains Mono', monospace; font-size: 0.69rem; font-weight: 500; color: var(--exec-text-muted); }
 
-.super-folder-name-main {
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: #f8fafc;
-    line-height: 1.25;
-}
-
-.super-folder-submeta {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 0.69rem;
-    font-weight: 500;
-    color: #94a3b8;
-}
-
-.super-folder-right {
-    display: flex !important;
-    align-items: center !important;
-    gap: 14px !important;
-    flex-shrink: 0;
-}
-
-.super-inline-prog-wrap {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-.super-inline-prog-track {
-    width: 118px;
-    height: 5px;
-    border-radius: 999px;
-    background: rgba(148, 163, 184, 0.14);
-    overflow: hidden;
-}
-
-.super-inline-prog-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--sf-accent, #3b82f6);
-    box-shadow: 0 0 10px var(--sf-accent, #3b82f6);
-    transition: width 0.35s ease;
-}
+.super-folder-right { display: flex !important; align-items: center !important; gap: 14px !important; flex-shrink: 0; }
+.super-inline-prog-wrap { display: flex; align-items: center; gap: 10px; }
+.super-inline-prog-track { width: 118px; height: 5px; border-radius: 999px; background: var(--exec-ring-track); overflow: hidden; }
+.super-inline-prog-fill { height: 100%; border-radius: 999px; background: var(--sf-accent, var(--exec-accent)); transition: width 0.35s ease; }
 
 .super-count-pill {
     background: transparent !important;
     border: none !important;
-    color: #cbd5e1 !important;
+    color: var(--exec-text-body) !important;
     font-size: 0.74rem !important;
     font-weight: 600 !important;
     padding: 0 !important;
@@ -11717,15 +12224,15 @@ body.bento-app-shell {
 }
 
 .super-folder-body {
-    background: rgba(7, 11, 20, 0.55) !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.06) !important;
+    background: var(--exec-folder-body-bg) !important;
+    border-top: 1px solid var(--exec-divider) !important;
     padding: 4px 16px 14px 16px !important;
 }
 
-/* --- 34.9 RIGHT SIDEBAR: GLOWING CIRCULAR STAT RING, CYAN-BLUE BARS & SUBJECT BARS --- */
+/* --- Rechte Statistik-Sidebar (Theme-Adaptive Ring, Säulen & Fachbalken) --- */
 .bento-right-sidebar {
-    background: var(--exec-sidebar) !important;
-    border-left: 1px solid rgba(255, 255, 255, 0.065) !important;
+    background: var(--exec-right-sidebar-bg) !important;
+    border-left: 1px solid var(--exec-border) !important;
 }
 
 .bento-stat-card {
@@ -11739,15 +12246,14 @@ body.bento-app-shell {
     text-align: center !important;
     padding: 18px 16px !important;
     gap: 12px !important;
-    background: linear-gradient(180deg, rgba(17, 25, 44, 0.92) 0%, rgba(12, 18, 34, 0.96) 100%) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
+    background: var(--exec-surface-panel) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 14px !important;
+    box-shadow: var(--exec-card-shadow) !important;
 }
 
 .pro-greeting-card .bento-avatar-center,
-.bento-avatar-ring-wrap .bento-avatar-center {
-    display: none !important;
-}
+.bento-avatar-ring-wrap .bento-avatar-center { display: none !important; }
 
 .pro-greeting-card .bento-avatar-ring-wrap,
 .bento-stat-card > .bento-avatar-ring-wrap {
@@ -11761,20 +12267,12 @@ body.bento-app-shell {
 .bento-stat-card > .bento-avatar-ring-wrap .bento-progress-ring-svg {
     width: 112px !important;
     height: 112px !important;
-    filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.25));
+    filter: drop-shadow(0 0 12px var(--exec-ring-glow));
 }
 
-.bento-ring-track {
-    stroke: rgba(148, 163, 184, 0.14) !important;
-}
-
-.bento-ring-fill-primary {
-    stroke: url(#mc-exec-ring-grad) !important;
-}
-
-.bento-ring-fill-secondary {
-    stroke: rgba(56, 189, 248, 0.35) !important;
-}
+.bento-ring-track { stroke: var(--exec-ring-track) !important; }
+.bento-ring-fill-primary { stroke: url(#mc-exec-ring-grad) !important; }
+.bento-ring-fill-secondary { stroke: var(--exec-ring-secondary) !important; }
 
 .bento-avatar-ring-wrap .bento-ring-pct-badge {
     position: absolute !important;
@@ -11792,7 +12290,7 @@ body.bento-app-shell {
     font-family: 'Plus Jakarta Sans', sans-serif !important;
     font-size: 1.35rem !important;
     font-weight: 800 !important;
-    color: #ffffff !important;
+    color: var(--exec-text-strong) !important;
     line-height: 1.05 !important;
 }
 
@@ -11800,163 +12298,130 @@ body.bento-app-shell {
     content: "Abgeschlossen";
     font-size: 0.58rem;
     font-weight: 600;
-    color: #94a3b8;
+    color: var(--exec-text-muted);
     letter-spacing: 0.02em;
     margin-top: 3px;
 }
 
-.pro-greeting-card .bento-greeting-box {
-    text-align: center !important;
-}
-
+.pro-greeting-card .bento-greeting-box { text-align: center !important; }
 .pro-greeting-card .bento-greeting-title,
 .bento-greeting-title {
     font-size: 0.94rem !important;
     font-weight: 700 !important;
-    color: #f8fafc !important;
+    color: var(--exec-text-strong) !important;
 }
 
-/* Aktivitätsdiagramm mit leuchtenden Cyan-Blue Säulen */
-.bento-chart-box {
-    background: linear-gradient(180deg, rgba(17, 25, 44, 0.92) 0%, rgba(12, 18, 34, 0.96) 100%) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
+.bento-chart-box,
+.bento-folder-progress-section {
+    background: var(--exec-surface-panel) !important;
+    border: 1px solid var(--exec-border) !important;
     border-radius: 14px !important;
+    box-shadow: var(--exec-card-shadow) !important;
 }
 
 .bento-bar.bar-current,
 .bento-bar.bar-Current {
-    background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%) !important;
-    box-shadow: 0 0 14px rgba(56, 189, 248, 0.42) !important;
+    background: var(--exec-bar-current) !important;
+    box-shadow: 0 0 14px var(--exec-bar-glow) !important;
+}
+.bento-bar.bar-primary { background: var(--exec-bar-primary) !important; opacity: 0.85; }
+.bento-bar.bar-pastel  { background: var(--exec-bar-pastel) !important; opacity: 0.58; }
+
+.bento-folder-prog-fill-solved { background: var(--exec-prog-fill) !important; }
+.bento-folder-prog-track { background: var(--exec-ring-track) !important; }
+
+/* ==========================================================================
+   34.7 EINSTELLUNGEN (#settings-view) & THEME-SELECTOR KARTEN (ALLE 5 THEMES)
+   ========================================================================== */
+#settings-view.panel {
+    background: var(--exec-surface-panel) !important;
+    border: 1px solid var(--exec-border) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--exec-card-shadow) !important;
+    color: var(--exec-text-strong) !important;
 }
 
-.bento-bar.bar-primary {
-    background: linear-gradient(180deg, #38bdf8 0%, #3b82f6 100%) !important;
-    opacity: 0.85;
+#settings-view .panel-title {
+    color: var(--exec-text-strong) !important;
 }
 
-.bento-bar.bar-pastel {
-    background: linear-gradient(180deg, #22d3ee 0%, #0284c7 100%) !important;
-    opacity: 0.55;
+#settings-view .panel-subtitle {
+    color: var(--exec-text-muted) !important;
 }
 
-.bento-folder-progress-section {
-    background: linear-gradient(180deg, rgba(17, 25, 44, 0.92) 0%, rgba(12, 18, 34, 0.96) 100%) !important;
-    border: 1px solid rgba(148, 163, 184, 0.14) !important;
+#settings-view .forge-label {
+    color: var(--exec-accent-soft) !important;
+}
+html[data-theme="daylight"] #settings-view .forge-label,
+html[data-theme="tropical"] #settings-view .forge-label {
+    color: var(--exec-accent) !important;
+}
+
+#settings-view .settings-section > div[style*="background"] {
+    background: var(--exec-surface-subtle) !important;
+    border: 1px solid var(--exec-border) !important;
+    border-radius: 13px !important;
+}
+
+#settings-view .theme-selector-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)) !important;
+    gap: 12px !important;
+}
+
+#settings-view .theme-card {
+    position: relative;
+    background: var(--exec-surface-subtle) !important;
+    border: 1.5px solid var(--exec-border) !important;
     border-radius: 14px !important;
+    padding: 14px 15px !important;
+    color: var(--exec-text-strong) !important;
+    box-shadow: var(--exec-card-shadow) !important;
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease !important;
 }
 
-.bento-folder-prog-fill-solved {
-    background: linear-gradient(90deg, #2563eb 0%, #38bdf8 100%) !important;
+#settings-view .theme-card:hover {
+    transform: translateY(-2px) !important;
+    border-color: var(--exec-border-hover) !important;
+    background: var(--exec-surface-hover) !important;
 }
 
-/* --- 34.10 CLEAR MODE ([data-theme="daylight"]) HARMONY FOR V8.0 --- */
-[data-theme="daylight"] body.bento-app-shell {
-    background-color: #f4f7fb !important;
-    background-image: none !important;
+#settings-view .theme-card.active {
+    border: 2px solid var(--exec-accent) !important;
+    background: var(--exec-surface) !important;
+    box-shadow: 0 0 0 3px var(--exec-accent-glow), var(--exec-card-hover-shadow) !important;
 }
 
-[data-theme="daylight"] .bento-topbar,
-[data-theme="daylight"] .bento-profile-topbar {
-    background: rgba(255, 255, 255, 0.94) !important;
-    border-bottom: 1px solid #e5ebf3 !important;
+#settings-view .theme-card.active::after {
+    content: "Aktiv";
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--exec-accent);
+    color: #ffffff;
 }
 
-[data-theme="daylight"] .bento-global-search-pill {
-    background: #f8fafc !important;
-    border-color: #dbe4f0 !important;
+#settings-view .theme-name {
+    color: var(--exec-text-strong) !important;
+    font-weight: 700 !important;
+    padding-right: 44px;
 }
 
-[data-theme="daylight"] .bento-topbar .hud-stat.streak-stat {
-    background: #fffbeb !important;
-    border-color: #fde68a !important;
-    color: #b45309 !important;
-}
-[data-theme="daylight"] .bento-topbar .hud-stat.streak-stat strong { color: #b45309 !important; }
-
-[data-theme="daylight"] .bento-topbar .hud-stat.xp-stat {
-    background: #eff6ff !important;
-    border-color: #bfdbfe !important;
-    color: #1d4ed8 !important;
-}
-[data-theme="daylight"] .bento-topbar .hud-stat.xp-stat strong { color: #1d4ed8 !important; }
-
-[data-theme="daylight"] .bento-topbar .hud-stat.rank-stat {
-    background: #eef2ff !important;
-    border-color: #c7d2fe !important;
-    color: #4338ca !important;
-}
-[data-theme="daylight"] .bento-topbar .hud-stat.rank-stat strong { color: #4338ca !important; }
-
-[data-theme="daylight"] .bento-hero-banner {
-    background: linear-gradient(118deg, #1d4ed8 0%, #2563eb 42%, #0284c7 76%, #0d9488 100%) !important;
-    border-color: rgba(255, 255, 255, 0.22) !important;
-}
-[data-theme="daylight"] .bento-hero-banner::before {
-    background: linear-gradient(90deg, rgba(29, 78, 216, 0.72) 0%, rgba(29, 78, 216, 0.25) 55%, transparent 100%);
-}
-[data-theme="daylight"] .bento-hero-cta-btn {
-    background: #ffffff !important;
-    color: #0f172a !important;
-    border-color: transparent !important;
+#settings-view .theme-desc {
+    color: var(--exec-text-muted) !important;
 }
 
-[data-theme="daylight"] .bento-mini-card.bento-mini-card-clean,
-[data-theme="daylight"] .bento-lesson-table tbody tr.sr-lesson-row.exec-lesson-card,
-[data-theme="daylight"] .sr-minimal-bar,
-[data-theme="daylight"] .pro-greeting-card,
-[data-theme="daylight"] .bento-chart-box,
-[data-theme="daylight"] .bento-folder-progress-section {
-    background: #ffffff !important;
-    border-color: #e2e8f0 !important;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
+#settings-view .forge-divider {
+    border-top-color: var(--exec-divider) !important;
 }
 
-[data-theme="daylight"] .exec-lesson-title,
-[data-theme="daylight"] .super-folder-name-main,
-[data-theme="daylight"] .bento-section-title,
-[data-theme="daylight"] .bento-avatar-ring-wrap .bento-ring-pct-badge,
-[data-theme="daylight"] .pro-greeting-card .bento-greeting-title {
-    color: #0f172a !important;
-}
-
-[data-theme="daylight"] .super-folder[data-super-accent="neuro"] {
-    background: linear-gradient(90deg, rgba(59, 130, 246, 0.08) 0%, #ffffff 42%) !important;
-    border-color: rgba(59, 130, 246, 0.32) !important;
-}
-[data-theme="daylight"] .super-folder[data-super-accent="psyche"] {
-    background: linear-gradient(90deg, rgba(99, 102, 241, 0.08) 0%, #ffffff 42%) !important;
-    border-color: rgba(99, 102, 241, 0.32) !important;
-}
-[data-theme="daylight"] .super-folder[data-super-accent="repro"] {
-    background: linear-gradient(90deg, rgba(236, 72, 153, 0.08) 0%, #ffffff 42%) !important;
-    border-color: rgba(236, 72, 153, 0.32) !important;
-}
-[data-theme="daylight"] .super-folder[data-super-accent="general"] {
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.08) 0%, #ffffff 42%) !important;
-    border-color: rgba(16, 185, 129, 0.32) !important;
-}
-[data-theme="daylight"] .super-folder-body {
-    background: #f8fafc !important;
-    border-top-color: #e2e8f0 !important;
-}
-[data-theme="daylight"] .super-domain-badge-icon {
-    background: #f1f5f9 !important;
-    border-color: #e2e8f0 !important;
-    color: var(--sf-accent, #2563eb) !important;
-}
-[data-theme="daylight"] .super-count-pill {
-    color: #475569 !important;
-}
-[data-theme="daylight"] .bento-right-sidebar {
-    background: #f4f7fb !important;
-    border-left: 1px solid #e5ebf3 !important;
-}
-[data-theme="daylight"] .dashboard-subbar .segmented-control {
-    background: #e9eef6 !important;
-    border-color: #dbe4f0 !important;
-}
-
-/* --- 34.11 RESPONSIVE BREAKPOINTS FÜR 4-COLUMN LESELISTE & SUPER-FOLDER --- */
+/* --- 34.8 RESPONSIVE BREAKPOINTS FÜR V8.1 --- */
 @media screen and (max-width: 1420px) {
     #bento-your-lesson-tbody {
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -11964,26 +12429,381 @@ body.bento-app-shell {
 }
 
 @media screen and (max-width: 960px) {
-    .bento-hero-content {
-        max-width: 100% !important;
+    .bento-hero-content { max-width: 100% !important; }
+    .bento-hero-sparkles.exec-neural-dna-art { opacity: 0.32 !important; width: 70% !important; }
+    .super-inline-prog-track { display: none !important; }
+}
+
+@media screen and (max-width: 768px) {
+    #bento-your-lesson-tbody { grid-template-columns: 1fr !important; }
+    .bento-mini-cards-grid   { grid-template-columns: 1fr !important; }
+    .bento-topbar .hud-stat.rank-stat { display: none !important; }
+}
+/* ==========================================================================
+   35. MOBILE & TABLET PARITY ENGINE (V8.2 – FULL FEATURE PARITY & TOUCH FIX)
+   Stellt 100% Funktionsparität mit Mac/PC her & behebt alle Mobile-Fehler:
+   - Linkes Menü (Kategorien, Tabs & Fächer) über Overlay & 1-Tap-sicher
+   - Kein Konflikt mit Desktop Sidebar-Collapse (<= 1024px)
+   - Kein Nested-Scroll-Trap im mobilen Menü (Einstellungen/Abmelden erreichbar)
+   - Topbar & Menü-Button im Hoch- UND Querformat sauber bedienbar
+   - Leseliste, Visite-Leiste, Subbar & Rechte Statistik-Sidebar ohne Überlauf
+   ========================================================================== */
+
+/* --- 35.1 MOBILE & TABLET DRAWER-ARCHITEKTUR (<= 1024px) --- */
+@media screen and (max-width: 1024px) {
+    /* Overlay ohne Transform-Animation -> verhindert iOS-Safari Stacking/Hit-Test-Bug */
+    .sidebar-overlay {
+        position: fixed !important;
+        inset: 0 !important;
+        z-index: 2000 !important;
+        animation: none !important;
+        transform: none !important;
+        background: rgba(3, 6, 14, 0.62) !important;
+        -webkit-tap-highlight-color: transparent !important;
     }
-    .bento-hero-sparkles.exec-neural-dna-art {
-        opacity: 0.32 !important;
-        width: 70% !important;
+
+    /* Linke Sidebar IMMER über dem Overlay, voll klickbar & mit iOS Safe-Areas */
+    sidebar,
+    .bento-left-sidebar {
+        position: fixed !important;
+        top: 0 !important;
+        left: 0 !important;
+        bottom: 0 !important;
+        width: min(86vw, 310px) !important;
+        min-width: 0 !important;
+        max-width: min(86vw, 310px) !important;
+        height: 100vh !important;
+        height: 100dvh !important;
+        z-index: 2010 !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        -webkit-overflow-scrolling: touch !important;
+        overscroll-behavior-y: contain !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        padding-top: max(16px, env(safe-area-inset-top, 0px)) !important;
+        padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)) !important;
+        padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+        padding-right: 14px !important;
+        transform: translate3d(-108%, 0, 0) !important;
+        transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        box-shadow: 12px 0 36px rgba(0, 0, 0, 0.55) !important;
     }
-    .super-inline-prog-track {
+
+    sidebar.open,
+    .bento-left-sidebar.open {
+        transform: translate3d(0, 0, 0) !important;
+        pointer-events: auto !important;
+    }
+
+    /* Desktop-Collapse darf Mobile/Tablet-Drawer NIEMALS ausblenden oder blockieren */
+    body.mc-left-sidebar-hidden sidebar,
+    body.mc-left-sidebar-hidden .bento-left-sidebar,
+    body.mc-sidebar-hidden sidebar,
+    body.mc-sidebar-hidden .bento-left-sidebar {
+        width: min(86vw, 310px) !important;
+        min-width: 0 !important;
+        max-width: min(86vw, 310px) !important;
+        opacity: 1 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+        overflow-y: auto !important;
+        padding-left: max(14px, env(safe-area-inset-left, 0px)) !important;
+        padding-right: 14px !important;
+    }
+
+    body.mc-left-sidebar-hidden sidebar.open,
+    body.mc-left-sidebar-hidden .bento-left-sidebar.open,
+    body.mc-sidebar-hidden sidebar.open,
+    body.mc-sidebar-hidden .bento-left-sidebar.open {
+        transform: translate3d(0, 0, 0) !important;
+    }
+
+    .mc-sidebar-edge-toggle,
+    .sidebar-resizer {
+        display: none !important;
+    }
+
+    /* Kein Nested-Scroll-Trap: gesamte Sidebar scrollt flüssig in einem Rutsch bis Einstellungen/Abmelden */
+    .bento-left-sidebar #bookshelf-container {
+        flex: 0 0 auto !important;
+        overflow-y: visible !important;
+        min-height: 0 !important;
+    }
+
+    /* Touch-sichere Navigations-Kategorien & Fächer (sofortiger 1-Tap ohne Verzögerung) */
+    .bento-left-sidebar .nav-item {
+        min-height: 42px !important;
+        padding: 10px 12px !important;
+        touch-action: manipulation !important;
+        -webkit-tap-highlight-color: transparent !important;
+        cursor: pointer !important;
+        pointer-events: auto !important;
+        user-select: none !important;
+        -webkit-user-select: none !important;
+    }
+
+    .bento-left-sidebar .nav-item * {
+        pointer-events: none;
+    }
+
+    .bento-left-sidebar .bookshelf-super-header,
+    .bento-left-sidebar .folder-header,
+    .bento-left-sidebar .folder-case-item {
+        min-height: 36px !important;
+        touch-action: manipulation !important;
+        -webkit-tap-highlight-color: transparent !important;
+        cursor: pointer !important;
+    }
+
+    /* Mobile Schliessen-Button oben rechts in der linken Sidebar */
+    .mc-mobile-sidebar-close {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        margin-left: 8px;
+        border-radius: 8px;
+        border: 1px solid var(--exec-sidebar-border, rgba(148, 163, 184, 0.2));
+        background: var(--exec-sidebar-hover-bg, rgba(255, 255, 255, 0.08));
+        color: var(--exec-sidebar-brand, #ffffff);
+        font-size: 0.95rem;
+        font-weight: 700;
+        cursor: pointer;
+        flex-shrink: 0;
+        touch-action: manipulation;
+    }
+
+    /* Hintergrund-Scroll sperren, solange ein Drawer geöffnet ist */
+    body.mc-drawer-open .main-wrapper {
+        overflow: hidden !important;
+        touch-action: none !important;
+    }
+
+    /* iOS-Safari Double-Tap :hover-Falle eliminieren: alle Desktop-Werkzeuge direkt antippbar */
+    .bookshelf-hover-tools,
+    .folder-hover-tools,
+    .case-card-hover-actions {
+        display: inline-flex !important;
+        opacity: 0.88 !important;
+        visibility: visible !important;
+        pointer-events: auto !important;
+    }
+
+    /* Workspace immer volle 100% Breite */
+    body.bento-app-shell .main-wrapper.bento-center-workspace,
+    body.bento-right-collapsed .main-wrapper.bento-center-workspace,
+    body.mc-left-sidebar-hidden .main-wrapper.bento-center-workspace,
+    .main-wrapper.bento-center-workspace {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+        width: 100% !important;
+        max-width: 100vw !important;
+    }
+}
+
+/* Schliessen-Button auf Desktop ausblenden */
+@media screen and (min-width: 1025px) {
+    .mc-mobile-sidebar-close {
         display: none !important;
     }
 }
 
+/* --- 35.2 RECHTE STATISTIK-SIDEBAR (<= 1280px) ÜBER OVERLAY & SAFE-AREAS --- */
+@media screen and (max-width: 1280px) {
+    .bento-right-sidebar {
+        z-index: 2010 !important;
+        pointer-events: auto !important;
+        transform: translate3d(108%, 0, 0) !important;
+        transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1) !important;
+        padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    body.bento-right-force-open .bento-right-sidebar {
+        transform: translate3d(0, 0, 0) !important;
+    }
+
+    .bento-right-sidebar .bento-profile-topbar {
+        height: auto !important;
+        min-height: 54px !important;
+        padding-top: max(10px, env(safe-area-inset-top, 0px)) !important;
+        padding-bottom: 10px !important;
+        padding-left: 14px !important;
+        padding-right: 14px !important;
+    }
+
+    .bento-right-sidebar .bento-stat-card {
+        padding: 14px 14px 28px 14px !important;
+    }
+}
+
+/* --- 35.3 SMARTPHONE-LAYOUT (<= 768px): TOPBAR, LESELISTE, SUBBAR & VISITE --- */
 @media screen and (max-width: 768px) {
+    .bento-topbar {
+        position: sticky !important;
+        top: 0 !important;
+        height: auto !important;
+        min-height: 52px !important;
+        z-index: 1020 !important;
+        flex-wrap: wrap !important;
+        padding: max(8px, env(safe-area-inset-top, 0px)) 10px 8px 10px !important;
+        gap: 8px !important;
+    }
+
+    .bento-topbar-left {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 1 1 100% !important;
+        gap: 8px !important;
+    }
+
+    .bento-topbar .menu-toggle {
+        width: 40px !important;
+        height: 40px !important;
+        min-width: 40px !important;
+        min-height: 40px !important;
+        padding: 0 !important;
+        flex-shrink: 0 !important;
+        z-index: 1025 !important;
+    }
+
+    .bento-topbar .bento-global-search-pill {
+        max-width: 100% !important;
+        flex: 1 1 auto !important;
+        min-width: 0 !important;
+        padding: 7px 12px !important;
+    }
+
+    .bento-topbar .user-hud {
+        width: 100% !important;
+        justify-content: space-between !important;
+        gap: 6px !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+    }
+
+    .main-wrapper {
+        padding-top: 0 !important; /* Kein doppeltes Safe-Area-Padding mit Topbar */
+    }
+
+    .bento-center-workspace .content-body {
+        padding: 12px 10px 76px 10px !important;
+    }
+
+    /* Editorial Scroll-Bar & Sticky-Kontext sauber ausrichten */
+    .editorial-scroll-progress-wrap {
+        top: 0 !important;
+        z-index: 1025 !important;
+    }
+
+    .editorial-sticky-context-bar {
+        position: relative !important;
+        top: auto !important;
+        margin: 0 0 12px 0 !important;
+        opacity: 1 !important;
+        transform: none !important;
+        pointer-events: auto !important;
+    }
+
+    /* „Deine Leseliste“: 1-Spalten-Karten ohne 520px-Tabellen-Überlauf */
+    .bento-lesson-table-card {
+        overflow-x: visible !important;
+        padding: 0 !important;
+    }
+
+    .bento-lesson-table-card table,
+    .bento-lesson-table {
+        min-width: 0 !important;
+        width: 100% !important;
+        display: block !important;
+    }
+
     #bento-your-lesson-tbody {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        gap: 10px !important;
+        width: 100% !important;
+    }
+
+    .bento-lesson-table tbody tr.sr-lesson-row.exec-lesson-card {
+        display: flex !important;
+        flex-direction: column !important;
+        width: 100% !important;
+        min-height: auto !important;
+        padding: 13px 14px !important;
+    }
+
+    /* Visite-Leiste & Subbar voll bedienbar wie am Mac/PC */
+    .sr-minimal-bar {
+        flex-wrap: wrap !important;
+        gap: 10px !important;
+        padding: 12px 14px !important;
+    }
+
+    .sr-minimal-right {
+        width: 100% !important;
+        justify-content: space-between !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    .dashboard-subbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+    }
+
+    .dashboard-subbar .segmented-control {
+        width: 100% !important;
+        display: grid !important;
+        grid-template-columns: 1fr 1fr !important;
+    }
+
+    .dashboard-subbar .segmented-btn {
+        text-align: center !important;
+        justify-content: center !important;
+    }
+
+    /* Hero-Banner kompakt & lesbar */
+    .bento-hero-banner {
+        min-height: auto !important;
+        padding: 18px 16px !important;
+    }
+
+    .bento-hero-actions {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+
+    /* Einstellungs-Themes sauber 1-spaltig */
+    #settings-view .theme-selector-grid {
         grid-template-columns: 1fr !important;
     }
-    .bento-mini-cards-grid {
-        grid-template-columns: 1fr !important;
+}
+
+/* --- 35.4 QUERFORMAT-FIX: TOPBAR & MENÜ-BUTTON BLEIBEN IMMER ERREICHBAR --- */
+@media screen and (max-height: 600px) and (orientation: landscape) {
+    topbar,
+    .bento-topbar {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        padding: 6px 12px !important;
+        min-height: 46px !important;
+        z-index: 1020 !important;
     }
-    .bento-topbar .hud-stat.rank-stat {
-        display: none !important;
+
+    .bento-topbar-left {
+        flex: 1 1 auto !important;
+        width: auto !important;
+    }
+
+    .bento-topbar .user-hud {
+        width: auto !important;
+        flex: 0 0 auto !important;
     }
 }
