@@ -12807,3 +12807,482 @@ html[data-theme="tropical"] #settings-view .forge-label {
         flex: 0 0 auto !important;
     }
 }
+/* ==========================================================================
+   36. SOLITAIRE ZERO-SCROLL MOBILE ENGINE (V8.3 – FULL VIEWPORT FIT)
+   Passt das komplette Solitaire-Spielfeld (Stock, Waste, 4 Foundations &
+   alle 6 Tableau-Decks) im Hoch- & Querformat ohne Scrollen auf 1 Screen.
+   Die Solitaire-Lobby bleibt dabei normal scrollbar.
+   ========================================================================== */
+
+/* --- 36.1 AKTIVER SPIELMODUS AUF MOBILE & TABLET (<= 1024px) --- */
+@media screen and (max-width: 1024px) {
+    /* Globale Topbar im aktiven Solitaire-Spiel auf 1 schlanke 38px-Zeile reduzieren */
+    body.mc-solitaire-game-active .bento-topbar,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-topbar {
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        min-height: calc(38px + env(safe-area-inset-top, 0px)) !important;
+        padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px 8px !important;
+        gap: 6px !important;
+    }
+
+    body.mc-solitaire-game-active .bento-topbar-left,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-topbar-left {
+        width: auto !important;
+        flex: 0 0 auto !important;
+    }
+
+    /* Globale Suchleiste im aktiven Kartenspiel ausblenden (spart ~54px Höhe) */
+    body.mc-solitaire-game-active .bento-global-search-pill,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-global-search-pill {
+        display: none !important;
+    }
+
+    body.mc-solitaire-game-active .bento-topbar .menu-toggle,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-topbar .menu-toggle {
+        width: 34px !important;
+        height: 34px !important;
+        min-width: 34px !important;
+        min-height: 34px !important;
+    }
+
+    body.mc-solitaire-game-active .bento-topbar .user-hud,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-topbar .user-hud {
+        width: auto !important;
+        flex: 0 1 auto !important;
+        justify-content: flex-end !important;
+        gap: 5px !important;
+        padding-bottom: 0 !important;
+    }
+
+    body.mc-solitaire-game-active .bento-icon-circle-btn,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-icon-circle-btn {
+        width: 30px !important;
+        height: 30px !important;
+    }
+
+    body.mc-solitaire-game-active .bento-topbar .hud-stat,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-topbar .hud-stat {
+        height: 28px !important;
+        padding: 0 7px !important;
+        font-size: 0.7rem !important;
+    }
+
+    /* Kein verschenktes Padding & kein Vertikal-/Horizontal-Scroll im aktiven Spiel */
+    body.mc-solitaire-game-active .main-wrapper,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .main-wrapper {
+        overflow: hidden !important;
+        padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+        padding-left: env(safe-area-inset-left, 0px) !important;
+        padding-right: env(safe-area-inset-right, 0px) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        height: 100dvh !important;
+    }
+
+    body.mc-solitaire-game-active .bento-center-workspace .content-body,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-center-workspace .content-body {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        padding: 2px 4px calc(4px + env(safe-area-inset-bottom, 0px)) 4px !important;
+        gap: 0 !important;
+        overflow: hidden !important;
+    }
+
+    body.mc-solitaire-game-active .content-body > div,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .content-body > div {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        gap: 0 !important;
+        height: 100% !important;
+    }
+
+    #solitaire-view.sol-in-game-mode,
+    #solitaire-view:has(.sol-game-wrapper) {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        padding: 2px 2px !important;
+        margin: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        overflow: hidden !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+
+    .sol-game-wrapper {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        gap: var(--sol-board-gap, 5px) !important;
+        overflow: hidden !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Kompakte 1-Zeilen Solitaire-HUD-Leiste */
+    .sol-game-wrapper .sol-topbar {
+        flex: 0 0 auto !important;
+        padding: 3px 6px !important;
+        gap: 4px !important;
+        border-radius: 10px !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        scrollbar-width: none;
+    }
+
+    .sol-game-wrapper .sol-topbar::-webkit-scrollbar {
+        display: none;
+    }
+
+    .sol-game-wrapper .sol-hud-Controls {
+        flex-wrap: nowrap !important;
+        gap: 4px !important;
+    }
+
+    .sol-game-wrapper .sol-power-btn,
+    .sol-game-wrapper .sol-topbar .action-btn,
+    .sol-game-wrapper .sol-topbar .btn,
+    .sol-game-wrapper .sol-topbar .back-btn {
+        padding: 4px 7px !important;
+        font-size: 0.68rem !important;
+        min-height: 26px !important;
+        border-radius: 7px !important;
+        white-space: nowrap !important;
+    }
+
+    .sol-game-wrapper .sol-moves-pill,
+    .sol-game-wrapper .sol-combo-pill {
+        padding: 3px 7px !important;
+        font-size: 0.64rem !important;
+        white-space: nowrap !important;
+    }
+
+    .sol-game-wrapper .sol-moves-pill strong {
+        font-size: 0.78rem !important;
+    }
+
+    /* Feedback-Banner als schwebender Toast -> 0px Layout-Shift & kein Scrollen */
+    .sol-game-wrapper .sol-feedback-banner {
+        position: fixed !important;
+        left: 50% !important;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+        transform: translateX(-50%) !important;
+        max-width: calc(100vw - 20px) !important;
+        z-index: 1600 !important;
+        pointer-events: none !important;
+        padding: 6px 12px !important;
+        font-size: 0.72rem !important;
+        border-radius: 999px !important;
+        box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+        backdrop-filter: blur(10px) !important;
+        -webkit-backdrop-filter: blur(10px) !important;
+    }
+
+    /* Gelöste Diagnosen als ultra-kompakte 1-Zeilen-Leiste */
+    .sol-game-wrapper .sol-completed-strip {
+        flex: 0 0 auto !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        justify-content: flex-start !important;
+        padding: 2px 6px !important;
+        gap: 4px !important;
+        scrollbar-width: none;
+    }
+
+    .sol-game-wrapper .sol-completed-pill {
+        flex: 0 0 auto !important;
+        font-size: 0.6rem !important;
+        padding: 1px 7px !important;
+        white-space: nowrap !important;
+    }
+
+    /* Gemeinsame 100%-Zellenbreite in beiden Grids (verhindert Horizontal-Überlauf),
+       während Floating-Drag-Ghost exakt --sol-card-w behält */
+    .sol-upper-table-row,
+    .sol-tableau-grid {
+        width: 100% !important;
+        max-width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    .sol-upper-table-row .sol-card-slot-frame,
+    .sol-upper-table-row .sol-playing-card,
+    .sol-tableau-grid .sol-tableau-col-wrap,
+    .sol-tableau-grid .sol-tableau-col,
+    .sol-tableau-grid .sol-stacked-group,
+    .sol-tableau-grid .sol-playing-card {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+
+    .sol-drag-ghost-floating,
+    .sol-drag-ghost-floating .sol-playing-card {
+        width: var(--sol-card-w) !important;
+    }
+
+    /* Obere Reihe nutzt eigene kompakte Höhe --sol-upper-h */
+    .sol-upper-table-row {
+        flex: 0 0 auto !important;
+    }
+
+    .sol-upper-table-row .sol-card-slot-frame,
+    .sol-upper-table-row .sol-playing-card {
+        height: var(--sol-upper-h, var(--sol-card-h)) !important;
+    }
+
+    /* Untere Reihe nutzt --sol-card-h ohne unnötige +30px min-height */
+    .sol-tableau-grid {
+        flex: 1 1 auto !important;
+        min-height: 0 !important;
+        padding-top: 0 !important;
+        padding-bottom: 2px !important;
+    }
+
+    .sol-tableau-col {
+        min-height: var(--sol-card-h) !important;
+    }
+
+    .sol-tableau-col > .sol-playing-card.sol-card-back {
+        height: var(--sol-hidden-h, 12px) !important;
+        margin-bottom: -3px !important;
+        border-radius: 7px 7px 0 0 !important;
+        padding: 2px !important;
+    }
+
+    .sol-stacked-group.is-covered-faceup > .sol-playing-card {
+        height: var(--sol-covered-h, 22px) !important;
+        margin-bottom: -3px !important;
+        border-radius: 7px 7px 0 0 !important;
+    }
+
+    .sol-stack-peek-slice {
+        height: var(--sol-peek-h, 18px) !important;
+        margin-bottom: -3px !important;
+        padding: 0 5px !important;
+        border-radius: 7px 7px 0 0 !important;
+        font-size: 0.56rem !important;
+    }
+
+    .sol-col-header-pill {
+        padding: 1px 5px !important;
+        font-size: 0.54rem !important;
+        border-radius: 5px !important;
+    }
+}
+
+/* --- 36.2 TABLET (641px – 1024px): 6 SPALTEN NEBENEINANDER OHNE SCROLLEN --- */
+@media screen and (min-width: 641px) and (max-width: 1024px) {
+    :root {
+        --sol-card-w: calc((100vw - 44px) / 6);
+        --sol-upper-h: clamp(86px, 16.5dvh, 134px);
+        --sol-card-h: clamp(96px, 20dvh, 150px);
+        --sol-hidden-h: 11px;
+        --sol-covered-h: 22px;
+        --sol-peek-h: 18px;
+        --sol-board-gap: 6px;
+    }
+
+    .sol-upper-table-row,
+    .sol-tableau-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+
+    .sol-upper-table-row {
+        padding: 6px !important;
+        border-radius: 12px !important;
+    }
+}
+
+/* --- 36.3 SMARTPHONE HOCHFORMAT (<= 640px): KOMPAKTES 3x2-GRID OHNE SCROLLEN --- */
+@media screen and (max-width: 640px) {
+    :root {
+        --sol-card-w: calc((100vw - 22px) / 3);
+        --sol-upper-h: clamp(58px, 10.4dvh, 84px);
+        --sol-card-h: clamp(74px, 13.4dvh, 112px);
+        --sol-hidden-h: 9px;
+        --sol-covered-h: 19px;
+        --sol-peek-h: 16px;
+        --sol-board-gap: 5px;
+    }
+
+    .sol-upper-table-row {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+        padding: 4px !important;
+        border-radius: 11px !important;
+    }
+
+    .sol-tableau-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 5px 4px !important;
+        align-content: start !important;
+    }
+
+    .sol-tableau-col-wrap {
+        gap: 2px !important;
+    }
+
+    /* Kompakte, gestochen scharfe Spielkarten im 3x2-Format */
+    .sol-playing-card {
+        padding: 4px 5px !important;
+        border-radius: 8px !important;
+    }
+
+    .sol-playing-card::before {
+        inset: 2px !important;
+        border-radius: 6px !important;
+    }
+
+    .sol-card-slot-frame,
+    .sol-stock-empty-icon,
+    .sol-empty-card-outline,
+    .sol-tableau-empty-dropzone {
+        border-radius: 8px !important;
+    }
+
+    .sol-stock-count {
+        font-size: 1rem !important;
+        line-height: 1.05 !important;
+    }
+
+    .sol-stock-sub {
+        font-size: 0.5rem !important;
+    }
+
+    .sol-card-back-pip {
+        font-size: 0.62rem !important;
+    }
+
+    .sol-pip-symbol {
+        font-size: 0.68rem !important;
+    }
+
+    .sol-pip-label {
+        font-size: 0.5rem !important;
+    }
+
+    .sol-card-info-btn {
+        width: 16px !important;
+        height: 16px !important;
+        font-size: 0.58rem !important;
+    }
+
+    .sol-card-center-art {
+        padding: 1px 1px !important;
+    }
+
+    .sol-cat-kicker {
+        font-size: 0.44rem !important;
+        margin-bottom: 1px !important;
+    }
+
+    .sol-term-main-text,
+    .sol-cat-disease-title {
+        font-size: clamp(0.62rem, 2.7vw, 0.74rem) !important;
+        line-height: 1.16 !important;
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
+        hyphens: auto !important;
+        -webkit-hyphens: auto !important;
+        -webkit-line-clamp: 4 !important;
+    }
+
+    /* Dekorative untere Kartenecke auf Smartphones ausblenden -> mehr Platz für Fachbegriffe */
+    .sol-card-corner-bottom .sol-suit-line,
+    .sol-card-corner-bottom .sol-pip-bottom-mirror {
+        display: none !important;
+    }
+
+    .sol-card-corner-bottom {
+        min-height: 0 !important;
+    }
+
+    .sol-icd-tag {
+        font-size: 0.48rem !important;
+        padding: 0px 4px !important;
+    }
+
+    /* Foundations ultra-sauber & kompakt (Titel + Fortschrittsbalken + Zähler) */
+    .sol-foundation-slot {
+        padding: 4px 5px !important;
+        gap: 2px !important;
+    }
+
+    .sol-foundation-badge {
+        font-size: 0.54rem !important;
+        padding: 1px 4px !important;
+    }
+
+    .sol-foundation-title {
+        font-size: clamp(0.6rem, 2.5vw, 0.7rem) !important;
+        line-height: 1.14 !important;
+        -webkit-line-clamp: 2 !important;
+    }
+
+    .sol-foundation-empty-text {
+        font-size: 0.56rem !important;
+        line-height: 1.15 !important;
+    }
+
+    .sol-foundation-mini-stack,
+    .sol-foundation-empty-sub {
+        display: none !important;
+    }
+
+    /* Verdeckte Rückseiten-Streifen im Tableau schlank halten */
+    .sol-tableau-col > .sol-playing-card.sol-card-back .sol-card-back-inner {
+        border: none !important;
+        padding: 0 4px !important;
+    }
+
+    .sol-tableau-col > .sol-playing-card.sol-card-back .sol-card-back-pip {
+        font-size: 0.45rem !important;
+        line-height: 1 !important;
+    }
+}
+
+/* --- 36.4 SMARTPHONE QUERFORMAT (<= 560px Höhe): 6 SPALTEN NEBENEINANDER --- */
+@media screen and (max-height: 560px) and (orientation: landscape) {
+    :root {
+        --sol-card-w: calc((100vw - 36px) / 6);
+        --sol-upper-h: clamp(62px, 21dvh, 94px);
+        --sol-card-h: clamp(70px, 24dvh, 108px);
+        --sol-hidden-h: 7px;
+        --sol-covered-h: 16px;
+        --sol-peek-h: 13px;
+        --sol-board-gap: 4px;
+    }
+
+    body.mc-solitaire-game-active .bento-topbar,
+    body:has(#solitaire-view:not(.hidden) .sol-game-wrapper) .bento-topbar {
+        min-height: 34px !important;
+        padding: 2px 8px !important;
+    }
+
+    .sol-upper-table-row,
+    .sol-tableau-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+        gap: 4px !important;
+    }
+
+    .sol-upper-table-row {
+        padding: 4px !important;
+    }
+
+    .sol-foundation-mini-stack,
+    .sol-foundation-empty-sub,
+    .sol-card-corner-bottom .sol-suit-line,
+    .sol-card-corner-bottom .sol-pip-bottom-mirror {
+        display: none !important;
+    }
+}
