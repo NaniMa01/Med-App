@@ -2546,7 +2546,7 @@ function getSuperFolderForCategoryHeuristic(cleanName) {
     if (lower === 'allgemein' || lower.startsWith('allgemein') || lower === 'sonstiges' || lower === 'uncategorized') {
         return 'Allgemein';
     }
-    if (lower.includes('psych') || lower.includes('ethik') || lower.includes('recht') || lower.includes('legal') || lower.includes('forensik') || lower.includes('sozial')) {
+    if (lower.includes('0.30.') || lower.includes('psych') || lower.includes('neurot') || lower.includes('ethik') || lower.includes('recht') || lower.includes('legal') || lower.includes('forensik') || lower.includes('sozial') || lower.includes('sucht') || lower.includes('affektiv') || lower.includes('schizophren')) {
         return availableSupers.includes('Psyche / Ethik / Recht') ? 'Psyche / Ethik / Recht' : 'Allgemein';
     }
     if (lower.includes('repro') || lower.includes('gyn') || lower.includes('geburt') || lower.includes('fertilit') || lower.includes('schwanger') || lower.includes('zyklus') || lower.includes('ovard')) {
@@ -4695,6 +4695,126 @@ function computeCaseTelemetry(caseObj, isSolved, savedState) {
             </div>`
     };
 }
+
+// ==========================================================================
+// EXECUTIVE VISUAL META & 4-COLUMN LESELISTE HELPERS (V8.0)
+// ==========================================================================
+function getSuperFolderVisualMeta(superTitle) {
+    const lower = String(superTitle || '').toLowerCase();
+    if (lower.includes('nerv') || lower.includes('neuro') || lower.includes('sinnes')) {
+        return {
+            accent: 'neuro',
+            iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-1.04Z"/><path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-1.04Z"/></svg>`
+        };
+    }
+    if (lower.includes('psych') || lower.includes('ethik') || lower.includes('recht') || lower.includes('forens')) {
+        return {
+            accent: 'psyche',
+            iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z"/><path d="M7 21h10"/><path d="M12 3v18"/><path d="M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/></svg>`
+        };
+    }
+    if (lower.includes('repro') || lower.includes('gyn') || lower.includes('geburt')) {
+        return {
+            accent: 'repro',
+            iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m17 6-2.5-2.5"/><path d="m14 8-1-1"/><path d="m7 18 2.5 2.5"/><path d="m3.5 14.5.5.5"/><path d="m20 9 .5.5"/><path d="m6.5 12.5 1 1"/><path d="m16.5 10.5 1 1"/><path d="m10 16 1.5 1.5"/></svg>`
+        };
+    }
+    if (lower === 'allgemein' || lower.startsWith('allgemein')) {
+        return {
+            accent: 'general',
+            iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>`
+        };
+    }
+    return {
+        accent: 'custom',
+        iconSvg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`
+    };
+}
+window.getSuperFolderVisualMeta = getSuperFolderVisualMeta;
+
+function estimateCaseDurationMinutes(caseObj) {
+    if (!caseObj) return 10;
+    const steps = Array.isArray(caseObj.timeline) ? caseObj.timeline.length : 0;
+    const quizCount = Array.isArray(caseObj.extra_tasks?.master_quiz) ? caseObj.extra_tasks.master_quiz.length : 0;
+    const casCount = Array.isArray(caseObj.extra_tasks?.clinical_cascades) ? caseObj.extra_tasks.clinical_cascades.length : 0;
+    const raw = Math.round(4 + steps * 0.9 + quizCount * 0.6 + casCount * 1.1);
+    return Math.max(8, Math.min(25, raw));
+}
+
+function buildExecutiveLessonCardHtml(c, sr, solvedList) {
+    const isSolved = sr ? !!sr.isSolved : (Array.isArray(solvedList) && solvedList.includes(c.case_id));
+    const inProgress = sr ? !!sr.inProgress : isCaseInProgress(c.case_id, isSolved);
+    const rawCategory = (c.folder_name || c.metadata?.medical_field || 'Klinik').trim();
+    const parsedCat = formatClinicalFolderLabel(rawCategory);
+    const safeCaseId = escapeJsAttr(c.case_id);
+    const estMinutes = estimateCaseDurationMinutes(c);
+
+    let frameClass = 'sr-frame-new';
+    let badgeLabel = 'Mittelschwer';
+    let badgeClass = 'exec-pill-diff-mid';
+    let shouldResetForReview = false;
+
+    const diffNum = Number(c.metadata?.difficulty || 3);
+    if (diffNum >= 4) {
+        badgeLabel = 'Fortgeschritten';
+        badgeClass = 'exec-pill-diff-hard';
+    } else if (diffNum <= 2) {
+        badgeLabel = 'Grundlagen';
+        badgeClass = 'exec-pill-diff-basic';
+    }
+
+    if (sr) {
+        if (sr.triageState === 'critical') {
+            frameClass = 'sr-frame-critical';
+            badgeLabel = 'Kritisch';
+            badgeClass = 'exec-pill-diff-hard';
+        } else if (sr.isDue || sr.triageState === 'watch' || inProgress) {
+            frameClass = 'sr-frame-watch';
+            badgeLabel = sr.isDue ? 'Fällig' : 'In Arbeit';
+            badgeClass = 'exec-pill-diff-mid';
+        } else if (isSolved || sr.triageState === 'stable') {
+            frameClass = 'sr-frame-stable';
+            badgeLabel = 'Stabil';
+            badgeClass = 'exec-pill-diff-done';
+        }
+        shouldResetForReview = isSolved && (sr.isDue || sr.triageState === 'critical');
+    } else {
+        if (isSolved) {
+            frameClass = 'sr-frame-stable';
+            badgeLabel = 'Gelöst';
+            badgeClass = 'exec-pill-diff-done';
+        } else if (inProgress) {
+            frameClass = 'sr-frame-watch';
+            badgeLabel = 'In Arbeit';
+            badgeClass = 'exec-pill-diff-mid';
+        }
+    }
+
+    const secondaryTag = sr && sr.topStruggleConcept
+        ? sr.topStruggleConcept
+        : (sr ? `Box ${sr.box}` : 'Klinischer Fall');
+
+    return `
+        <tr class="sr-lesson-row exec-lesson-card ${frameClass}"
+            onclick="window.loadCaseById('${safeCaseId}', { resetForReview: ${shouldResetForReview} })"
+            title="${escapeHtml((c.metadata?.title || c.case_id) + ' · ' + parsedCat.title)}">
+            <td colspan="4">
+                <div class="exec-lesson-head">
+                    <div class="exec-lesson-title">${escapeHtml(c.metadata?.title || c.case_id)}</div>
+                    <div class="exec-lesson-sub">${escapeHtml(parsedCat.title)}</div>
+                </div>
+                <div class="exec-lesson-footer">
+                    <div class="exec-lesson-pills-row">
+                        <span class="exec-pill ${badgeClass}">${escapeHtml(badgeLabel)}</span>
+                        <span class="exec-pill exec-pill-muted">⏱ ${estMinutes} Min</span>
+                        <span class="exec-pill exec-pill-muted">${escapeHtml(secondaryTag)}</span>
+                    </div>
+                </div>
+            </td>
+        </tr>
+    `;
+}
+
 function renderDashboardCases() {
     initCustomSuperFoldersState();
     ensureBookshelfHeaderButtons();
@@ -4892,19 +5012,30 @@ function renderDashboardCases() {
                 <button type="button" class="folder-action-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapedSuperJs}')" title="Neuer Unterordner">${MedIcons.plus}</button>
               `;
 
+        const visualMeta = getSuperFolderVisualMeta(superTitle);
+        const superSolvedPct = totalCasesInSuper > 0 ? Math.round((solvedCasesInSuper / totalCasesInSuper) * 100) : 0;
+
         superFoldersHtml += `
-            <div class="super-folder" draggable="true" data-super-title="${encodeURIComponent(superTitle)}">
+            <div class="super-folder" draggable="true" data-super-title="${encodeURIComponent(superTitle)}" data-super-accent="${visualMeta.accent}">
                 <div class="super-folder-header" onclick="toggleSuperFolder('${escapedSuperJs}')">
                     <div class="super-folder-title">
                         <span class="super-drag-handle" title="Ziehen zum Umsortieren">⠿</span>
-                        <svg class="super-folder-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                        <span>${escapeHtml(superTitle)}</span>
+                        <span class="super-domain-badge-icon" aria-hidden="true">${visualMeta.iconSvg}</span>
+                        <div class="super-folder-title-stack">
+                            <span class="super-folder-name-main">${escapeHtml(superTitle)}</span>
+                            <span class="super-folder-submeta">${solvedCasesInSuper} / ${totalCasesInSuper} gelöst · ${superSolvedPct}%</span>
+                        </div>
                     </div>
                     <div class="super-folder-right">
                         <div class="folder-hover-tools">
                             ${superEditControls}
                         </div>
-                        <span class="super-count-pill">${solvedCasesInSuper}/${totalCasesInSuper}</span>
+                        <div class="super-inline-prog-wrap">
+                            <div class="super-inline-prog-track" aria-hidden="true">
+                                <div class="super-inline-prog-fill" style="width: ${superSolvedPct}%;"></div>
+                            </div>
+                            <span class="super-count-pill">${totalCasesInSuper} ${totalCasesInSuper === 1 ? 'Fall' : 'Fälle'}</span>
+                        </div>
                         <span class="super-chevron">${arrowSymbol}</span>
                     </div>
                 </div>
@@ -5197,11 +5328,13 @@ function renderBookshelf(casesArray) {
         superDiv.dataset.isSuper = 'true';
         superDiv.draggable = true;
 
+        const bsMeta = getSuperFolderVisualMeta(superTitle);
         const superHeader = document.createElement('div');
         superHeader.className = 'bookshelf-super-header';
         superHeader.innerHTML = `
-            <div class="bookshelf-super-title-wrap" style="display:flex; align-items:center; gap:6px; overflow:hidden; flex:1; min-width:0;">
+            <div class="bookshelf-super-title-wrap" style="display:flex; align-items:center; gap:7px; overflow:hidden; flex:1; min-width:0;">
                 <span class="bookshelf-super-arrow ${isSuperOpen ? 'open' : ''}">›</span>
+                <span class="bookshelf-domain-icon accent-${bsMeta.accent}" aria-hidden="true">${bsMeta.iconSvg}</span>
                 <span class="bookshelf-super-title" title="${escapeHtml(superTitle)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(superTitle)}</span>
             </div>
             <div class="bookshelf-row-right">
@@ -5212,7 +5345,7 @@ function renderBookshelf(casesArray) {
                         <button type="button" class="folder-action-btn delete-super-btn" title="Löschen">${MedIcons.trash}</button>
                     ` : ''}
                 </div>
-                <span class="bookshelf-super-badge">${solvedCasesInSuper}/${totalCasesInSuper}</span>
+                <span class="bookshelf-super-badge" title="${solvedCasesInSuper} von ${totalCasesInSuper} gelöst">${totalCasesInSuper}</span>
             </div>
         `;
 
@@ -5262,7 +5395,7 @@ function renderBookshelf(casesArray) {
                         <button type="button" class="folder-action-btn edit-btn" title="Umbenennen">${MedIcons.edit}</button>
                         <button type="button" class="folder-action-btn delete-folder-btn" title="Löschen">${MedIcons.trash}</button>
                     </div>
-                    <span class="folder-badge-mini">${solvedCount}/${casesInFolder.length}</span>
+                    <span class="folder-badge-mini" title="${solvedCount} von ${casesInFolder.length} gelöst">${casesInFolder.length}</span>
                 </div>
             `;
 
@@ -8809,9 +8942,10 @@ window.updateBentoDashboardWidgets = function() {
             const solvedCount = casesInSuper.filter(c => solved.includes(c.case_id)).length;
             const pct = casesInSuper.length > 0 ? Math.round((solvedCount / casesInSuper.length) * 100) : 0;
             const escapedSuper = escapeJsAttr(superTitle);
+            const miniMeta = getSuperFolderVisualMeta(superTitle);
 
             return `
-                <div class="bento-mini-card bento-mini-card-clean" onclick="window.jumpToBentoFolder('${escapedSuper}', true)" title="${escapeHtml(superTitle)} · ${solvedCount} von ${casesInSuper.length} gelöst">
+                <div class="bento-mini-card bento-mini-card-clean" data-super-accent="${miniMeta.accent}" onclick="window.jumpToBentoFolder('${escapedSuper}', true)" title="${escapeHtml(superTitle)} · ${solvedCount} von ${casesInSuper.length} gelöst">
                     <div class="bento-mini-clean-row">
                         <span class="bento-mini-title">${escapeHtml(superTitle)}</span>
                         <span class="bento-mini-fraction">${solvedCount}/${casesInSuper.length}</span>
@@ -8837,26 +8971,7 @@ window.updateBentoDashboardWidgets = function() {
         });
 
         const topLessons = sortedForLesson.slice(0, 4);
-        tbody.innerHTML = topLessons.map((c) => {
-            const isSolved = solved.includes(c.case_id);
-            const inProgress = isCaseInProgress(c.case_id, isSolved);
-            const rawCategory = (c.folder_name || c.metadata?.medical_field || 'Klinik').trim();
-            const parsedCat = formatClinicalFolderLabel(rawCategory);
-            const safeCaseId = escapeJsAttr(c.case_id);
-            const frameClass = isSolved ? 'sr-frame-stable' : (inProgress ? 'sr-frame-watch' : 'sr-frame-new');
-
-            return `
-                <tr class="sr-lesson-row ${frameClass}" onclick="window.loadCaseById('${safeCaseId}')" title="${escapeHtml(c.metadata?.title || c.case_id)}">
-                    <td class="sr-lesson-main" colspan="3">
-                        <div class="sr-lesson-title">${escapeHtml(c.metadata?.title || c.case_id)}</div>
-                        <div class="sr-lesson-cat">${escapeHtml(parsedCat.title)}</div>
-                    </td>
-                    <td class="sr-lesson-action">
-                        <span class="sr-lesson-arrow" aria-hidden="true">→</span>
-                    </td>
-                </tr>
-            `;
-        }).join('');
+        tbody.innerHTML = topLessons.map((c) => buildExecutiveLessonCardHtml(c, null, solved)).join('');
     }
 
     // 3. DUAL-RING SVG AKTUALISIEREN
@@ -10615,43 +10730,9 @@ window.selectSrFolder = function(folderName) {
 
         const tbody = document.getElementById('bento-your-lesson-tbody');
         if (tbody) {
+            const solvedIds = safeJsonParse(localStorage.getItem('solved_cases'), []);
             const prioritized = SpacedRepetitionEngine.getPrioritizedCases().slice(0, 4);
-            tbody.innerHTML = prioritized.map(({ caseObj: c, sr }) => {
-                const rawCategory = (c.folder_name || c.metadata?.medical_field || 'Klinik').trim();
-                const parsedCat = formatClinicalFolderLabel(rawCategory);
-                const safeCaseId = escapeHtml(c.case_id).replace(/'/g, "\\'");
-
-                let frameClass = 'sr-frame-new';
-                let statusTooltip = `Box ${sr.box} · Neu`;
-
-                if (sr.triageState === 'critical') {
-                    frameClass = 'sr-frame-critical';
-                    statusTooltip = `Box ${sr.box} · Kritisch`;
-                } else if (sr.isDue || sr.triageState === 'watch' || sr.inProgress) {
-                    frameClass = 'sr-frame-watch';
-                    statusTooltip = sr.isDue ? `Box ${sr.box} · Fällig` : `Box ${sr.box} · Überwachung`;
-                } else if (sr.isSolved || sr.triageState === 'stable') {
-                    frameClass = 'sr-frame-stable';
-                    statusTooltip = `Box ${sr.box} · Stabil`;
-                }
-
-                const conceptTooltip = sr.topStruggleConcept ? ` · Fokus: ${sr.topStruggleConcept}` : '';
-                const shouldResetForReview = sr.isSolved && (sr.isDue || sr.triageState === 'critical');
-
-                return `
-                    <tr class="sr-lesson-row ${frameClass}"
-                        onclick="window.loadCaseById('${safeCaseId}', { resetForReview: ${shouldResetForReview} })"
-                        title="${escapeHtml(statusTooltip + conceptTooltip)}">
-                        <td class="sr-lesson-main" colspan="3">
-                            <div class="sr-lesson-title">${escapeHtml(c.metadata?.title || c.case_id)}</div>
-                            <div class="sr-lesson-cat">${escapeHtml(parsedCat.title)}</div>
-                        </td>
-                        <td class="sr-lesson-action">
-                            <span class="sr-lesson-arrow" aria-hidden="true">→</span>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
+            tbody.innerHTML = prioritized.map(({ caseObj: c, sr }) => buildExecutiveLessonCardHtml(c, sr, solvedIds)).join('');
         }
 
         SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', 'ALL');
@@ -12724,3 +12805,192 @@ const SidebarCollapseEngine = (() => {
 })();
 
 SidebarCollapseEngine.init();
+// ==========================================================================
+// 26. EXECUTIVE UI ENGINE V8.0 (NEURAL-DNA HERO ARTWORK, GLOWING RING & PRO SHELL)
+// ==========================================================================
+const ExecutiveUIEngine = (() => {
+    const NEURAL_DNA_HERO_SVG = `
+        <svg class="bento-hero-sparkles exec-neural-dna-art" viewBox="0 0 540 190" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+            <defs>
+                <radialGradient id="mcNeuronGlow1" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.95"/>
+                    <stop offset="45%" stop-color="#3b82f6" stop-opacity="0.4"/>
+                    <stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/>
+                </radialGradient>
+                <radialGradient id="mcNeuronGlow2" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.9"/>
+                    <stop offset="50%" stop-color="#6366f1" stop-opacity="0.35"/>
+                    <stop offset="100%" stop-color="#6366f1" stop-opacity="0"/>
+                </radialGradient>
+                <linearGradient id="mcHelixStrandA" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.88"/>
+                    <stop offset="55%" stop-color="#818cf8" stop-opacity="0.72"/>
+                    <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.18"/>
+                </linearGradient>
+                <linearGradient id="mcHelixStrandB" x1="100%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#c084fc" stop-opacity="0.82"/>
+                    <stop offset="50%" stop-color="#60a5fa" stop-opacity="0.65"/>
+                    <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.16"/>
+                </linearGradient>
+                <filter id="mcSoftBlur" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="4"/>
+                </filter>
+            </defs>
+
+            <!-- Ambient Bioluminescence -->
+            <circle cx="215" cy="88" r="64" fill="url(#mcNeuronGlow1)"/>
+            <circle cx="408" cy="96" r="88" fill="url(#mcNeuronGlow2)"/>
+
+            <!-- Neural Dendrite & Synapse Network -->
+            <g stroke="#7dd3fc" stroke-opacity="0.38" stroke-width="1.3" stroke-linecap="round">
+                <path d="M88 142 C132 128, 168 106, 214 88"/>
+                <path d="M126 32 C164 44, 186 68, 214 88"/>
+                <path d="M158 176 C178 142, 198 112, 214 88"/>
+                <path d="M214 88 C252 66, 294 52, 342 46"/>
+                <path d="M214 88 C256 106, 292 126, 336 144"/>
+                <path d="M214 88 C222 46, 236 22, 256 4"/>
+                <path d="M214 88 C196 124, 214 158, 248 186"/>
+                <path d="M126 32 C166 18, 212 18, 256 4" stroke-opacity="0.22"/>
+                <path d="M88 142 C112 162, 134 172, 158 176" stroke-opacity="0.22"/>
+            </g>
+
+            <!-- Central Soma & Glowing Synaptic Nodes -->
+            <circle cx="214" cy="88" r="18" fill="url(#mcNeuronGlow1)" filter="url(#mcSoftBlur)"/>
+            <circle cx="214" cy="88" r="7.5" fill="#e0f2fe" fill-opacity="0.92"/>
+            <circle cx="214" cy="88" r="12" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.4"/>
+
+            <g fill="#bae6fd">
+                <circle cx="126" cy="32" r="3.5" fill-opacity="0.85"/>
+                <circle cx="88" cy="142" r="3" fill-opacity="0.72"/>
+                <circle cx="158" cy="176" r="3" fill-opacity="0.65"/>
+                <circle cx="256" cy="4" r="3" fill-opacity="0.7"/>
+                <circle cx="342" cy="46" r="4" fill="#c7d2fe" fill-opacity="0.88"/>
+                <circle cx="336" cy="144" r="3.8" fill="#7dd3fc" fill-opacity="0.85"/>
+                <circle cx="286" cy="108" r="2.4" fill-opacity="0.75"/>
+                <circle cx="176" cy="58" r="2.2" fill-opacity="0.7"/>
+            </g>
+
+            <!-- Luminous Glass DNA Double Helix -->
+            <g transform="translate(275, -18) rotate(14 135 110)">
+                <g stroke="#93c5fd" stroke-opacity="0.32" stroke-width="2" stroke-linecap="round">
+                    <line x1="68" y1="36" x2="112" y2="54"/>
+                    <line x1="88" y1="58" x2="132" y2="74"/>
+                    <line x1="114" y1="82" x2="152" y2="92"/>
+                    <line x1="138" y1="106" x2="178" y2="114"/>
+                    <line x1="162" y1="130" x2="204" y2="142"/>
+                    <line x1="184" y1="154" x2="226" y2="168"/>
+                </g>
+
+                <path d="M36 10 C82 26, 98 82, 142 108 C186 134, 208 178, 256 196"
+                      stroke="url(#mcHelixStrandA)" stroke-width="4.2" stroke-linecap="round"/>
+                <path d="M84 -6 C126 30, 108 86, 152 114 C196 142, 184 188, 232 214"
+                      stroke="url(#mcHelixStrandB)" stroke-width="3.6" stroke-linecap="round"/>
+                <path d="M36 10 C82 26, 98 82, 142 108 C186 134, 208 178, 256 196"
+                      stroke="#ffffff" stroke-opacity="0.34" stroke-width="1.1" stroke-linecap="round"/>
+
+                <circle cx="112" cy="54" r="3.4" fill="#38bdf8"/>
+                <circle cx="152" cy="92" r="3.8" fill="#a5b4fc"/>
+                <circle cx="178" cy="114" r="3.2" fill="#e0f2fe"/>
+                <circle cx="204" cy="142" r="3.6" fill="#38bdf8"/>
+            </g>
+
+            <!-- Ambient Micro-Particles -->
+            <g fill="#e0f2fe" fill-opacity="0.42">
+                <circle cx="304" cy="24" r="1.4"/>
+                <circle cx="496" cy="38" r="1.8"/>
+                <circle cx="468" cy="164" r="1.5"/>
+                <circle cx="184" cy="18" r="1.3"/>
+                <circle cx="268" cy="158" r="1.6"/>
+            </g>
+        </svg>
+    `;
+
+    function upgradeHeroBanner() {
+        const hero = document.querySelector('.bento-hero-banner');
+        if (!hero) return;
+
+        const oldArt = hero.querySelector('.bento-hero-sparkles');
+        if (oldArt && !oldArt.classList.contains('exec-neural-dna-art')) {
+            const temp = document.createElement('div');
+            temp.innerHTML = NEURAL_DNA_HERO_SVG.trim();
+            const newSvg = temp.firstElementChild;
+            if (newSvg) oldArt.replaceWith(newSvg);
+        } else if (!oldArt) {
+            hero.insertAdjacentHTML('beforeend', NEURAL_DNA_HERO_SVG);
+        }
+
+        const content = hero.querySelector('.bento-hero-content');
+        const headline = content?.querySelector('.bento-hero-headline');
+        if (content && headline && !content.querySelector('.bento-hero-subtitle')) {
+            const sub = document.createElement('p');
+            sub.className = 'bento-hero-subtitle';
+            sub.textContent = 'Trainiere reale Patientenfälle in einer hochmodernen, interaktiven Lernumgebung';
+            headline.insertAdjacentElement('afterend', sub);
+        }
+
+        const ctaSpan = hero.querySelector('.bento-hero-cta-btn span');
+        if (ctaSpan && /^join now$/i.test(ctaSpan.textContent.trim())) {
+            ctaSpan.textContent = 'Jetzt Starten →';
+        }
+    }
+
+    function upgradeBrandAndLabels() {
+        const brandBadge = document.querySelector('.bento-left-sidebar .brand-badge');
+        if (brandBadge) {
+            brandBadge.textContent = 'PRO';
+        }
+
+        const lessonSection = document.getElementById('bento-your-lesson-tbody')?.closest('.bento-section-block');
+        const titleEl = lessonSection?.querySelector('.bento-section-title');
+        if (titleEl && !titleEl.dataset.execRenamed) {
+            titleEl.dataset.execRenamed = 'true';
+            titleEl.textContent = 'Deine Leseliste';
+        }
+    }
+
+    function upgradeStatisticRingGradient() {
+        const svg = document.querySelector('.bento-progress-ring-svg');
+        if (!svg || svg.querySelector('#mc-exec-ring-grad')) return;
+
+        const ns = 'http://www.w3.org/2000/svg';
+        const defs = document.createElementNS(ns, 'defs');
+        const grad = document.createElementNS(ns, 'linearGradient');
+        grad.setAttribute('id', 'mc-exec-ring-grad');
+        grad.setAttribute('x1', '0%');
+        grad.setAttribute('y1', '0%');
+        grad.setAttribute('x2', '100%');
+        grad.setAttribute('y2', '100%');
+
+        [
+            { offset: '0%', color: '#38bdf8' },
+            { offset: '55%', color: '#3b82f6' },
+            { offset: '100%', color: '#818cf8' }
+        ].forEach(s => {
+            const stop = document.createElementNS(ns, 'stop');
+            stop.setAttribute('offset', s.offset);
+            stop.setAttribute('stop-color', s.color);
+            grad.appendChild(stop);
+        });
+
+        defs.appendChild(grad);
+        svg.insertBefore(defs, svg.firstChild);
+    }
+
+    function applyAll() {
+        upgradeHeroBanner();
+        upgradeBrandAndLabels();
+        upgradeStatisticRingGradient();
+    }
+
+    function init() {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', applyAll);
+        } else {
+            applyAll();
+        }
+    }
+
+    return { init, applyAll };
+})();
+
+ExecutiveUIEngine.init();
