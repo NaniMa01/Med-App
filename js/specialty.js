@@ -1,46 +1,39 @@
 /**
- * js/specialty.js - Lernen nach Fachrichtung (Strikte Überordner-Architektur)
- * Gruppiert alle Unterthemen in ihre Überordner (z. B. "Nervensystem und Sinnesorgane",
- * "Psyche / Ethik / Recht", "Reproduktion", "Allgemein" + eigene Überordner),
- * fragt beim Starten ALLE darin enthaltenen Themen in zufälliger Reihenfolge ab
- * und synchronisiert die Überordner live mit dem Mindmap-Labor (window.MEDCHECK_DASHBOARD_FOLDERS).
+ * js/specialty.js – Lernen nach Fachrichtung (Blind-Modus & Überordner-Architektur)
+ * - Single Source of Truth: Liest Fälle ungefiltert über getRegisteredCases({ ignoreSpecialtyFilter: true })
+ *   und nutzt exakt dasselbe Überordner-Mapping wie Dashboard & Bookshelf.
+ * - Integrierte, Lazy-Load-sichere Überordner-Filterleiste (kein stilles Ausblenden mehr).
+ * - Volle Kompatibilität mit Dark Mode & Clear Mode (CSS-Variablen, minimalistisches Design).
+ * - Live-Sync mit dem Mindmap-Labor über window.MEDCHECK_DASHBOARD_FOLDERS.
  */
 
 (function () {
     'use strict';
 
     const SPECIALTY_STORAGE_KEY = 'medcheck_specialty_progress';
+    const SPECIALTY_EXCLUDED_KEY = 'medcheck_specialty_excluded_supers_v1';
+    const MODAL_ID = 'specialty-reveal-modal';
 
     const specialtySession = {
-        field: null,       // Name des aktiven Überordners (oder "__ALL_SUPER_FOLDERS__" bei Gesamt-Rotation)
-        queue: [],         // Zufällige Queue aller noch zu lösenden case_ids dieses Überordners
-        totalCount: 0,     // Gesamtzahl der Fälle im Überordner für diesen Durchlauf
-        currentIndex: 0,   // Aktuelle Position (1-basiert für UI)
-        currentId: null,   // Aktuelle case_id
+        field: null,       // Aktiver Überordner oder '__ALL_SUPER_FOLDERS__'
+        queue: [],         // Zufällige Queue der case_ids
+        totalCount: 0,
+        currentIndex: 0,
+        currentId: null,
         recorded: false
     };
 
-    // Styling- & Keyword-Regeln für die Standard- und typische eigene Überordner (Sync mit mindmap.js)
+    // Reihenfolge wichtig: Spezifische Fächer (Psyche/Ethik/Recht, Reproduktion) VOR allgemeinen Begriffen
     const SUPER_FOLDER_STYLE_RULES = [
-        {
-            match: ['nervensystem', 'sinnesorgane', 'neuro'],
-            icon: '🧠',
-            color: '#8b5cf6',
-            keywords: [
-                '29.2.', 'neuro', 'nerv', 'sinnes', 'auge', 'ophthal', 'hno', 'hals-nasen', 'ohr',
-                'myelon', 'rückenmark', 'hirn', 'hydrocephalus', 'hydrozephalus', 'liquor',
-                'anfallsleiden', 'epilep', 'bewegungsstörung', 'parkinson', 'demenz',
-                'infektionen des zentralen', 'tumore', 'schwindel', 'kopfschmerz', 'stroke', 'cjk', 'ftd', 'lbd'
-            ]
-        },
         {
             match: ['psyche', 'ethik', 'recht', 'forens'],
             icon: '⚖️',
             color: '#6366f1',
             keywords: [
-                '0.30.', 'psych', 'ethik', 'recht', 'forens', 'rechtsmedizin', 'toxikologie',
-                'leichenschau', 'dna', 'sucht', 'schizophren', 'neurotisch', 'anpassung',
-                'affektiv', 'persönlichkeits', 'suizid'
+                '0.30.', 'psych', 'ethik', 'recht', 'legal', 'forens', 'rechtsmedizin', 'toxikologie',
+                'thanatologie', 'leichenschau', 'dna', 'sucht', 'schizophren', 'neurotisch', 'neurot',
+                'anpassung', 'affektiv', 'persönlichkeits', 'suizid', 'sozial', 'depression', 'bipolar',
+                'angststörung', 'zwangsstörung', 'delir'
             ]
         },
         {
@@ -48,7 +41,20 @@
             icon: '🧬',
             color: '#ec4899',
             keywords: [
-                'repro', 'gyn', 'geburt', 'schwanger', 'fertilit', 'zyklus', 'ovari', 'uterus', 'mamma'
+                'repro', 'gyn', 'geburt', 'schwanger', 'fertilit', 'zyklus', 'ovari', 'uterus', 'mamma',
+                'plazenta', 'perinatal', 'androlog'
+            ]
+        },
+        {
+            match: ['nervensystem', 'sinnesorgane', 'neuro'],
+            icon: '🧠',
+            color: '#3b82f6',
+            keywords: [
+                '29.2.', 'neuro', 'nerv', 'sinnes', 'auge', 'ophthal', 'hno', 'hals-nasen', 'ohr',
+                'myelon', 'rückenmark', 'hirn', 'hydrocephal', 'hydrozephal', 'liquor',
+                'anfallsleiden', 'epilep', 'bewegungsstörung', 'parkinson', 'demenz',
+                'infektionen des zentralen', 'hirntumor', 'zns-tumor', 'schwindel', 'kopfschmerz',
+                'stroke', 'schlaganfall', 'cjk', 'ftd', 'lbd', 'zns', 'cns', 'mening'
             ]
         },
         {
@@ -78,7 +84,7 @@
         {
             match: ['nephro', 'niere', 'uro'],
             icon: '💧',
-            color: '#3b82f6',
+            color: '#0ea5e9',
             keywords: ['nephro', 'niere', 'uro', 'elektrolyt', 'säure-basen']
         },
         {
@@ -128,6 +134,392 @@
     let manualDashboardFoldersOverride = null;
 
     // ============================================================================
+    // 0. SCOPED STYLES (DARK MODE + CLEAR MODE, MINIMAL CLINICAL PRO)
+    // ============================================================================
+    function ensureSpecialtyStyles() {
+        if (document.getElementById('mc-specialty-pro-css')) return;
+        const style = document.createElement('style');
+        style.id = 'mc-specialty-pro-css';
+        style.textContent = `
+            .sp-hub-stack {
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+                width: 100%;
+                grid-column: 1 / -1;
+            }
+            .sp-filter-strip {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 10px 14px;
+                border-radius: 12px;
+                background: var(--surface-card, #131c31);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.14));
+                box-shadow: var(--elevation-card-shadow, none);
+            }
+            .sp-filter-chips {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+            .sp-chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                padding: 5px 11px;
+                border-radius: 999px;
+                font-size: 0.76rem;
+                font-weight: 600;
+                font-family: inherit;
+                cursor: pointer;
+                transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+                background: var(--surface-subtle, #0f172a);
+                color: var(--text-strong, #f8fafc);
+            }
+            .sp-chip.is-active {
+                background: var(--badge-primary-bg, rgba(59, 130, 246, 0.16));
+                border-color: var(--primary-action, #2563eb);
+                color: var(--text-strong, #f8fafc);
+            }
+            .sp-chip.is-excluded {
+                opacity: 0.5;
+                border-style: dashed;
+                color: var(--text-muted, #94a3b8);
+                text-decoration: line-through;
+            }
+            .sp-chip-count {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.68rem;
+                color: var(--text-muted, #94a3b8);
+            }
+            .sp-filter-actions {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .sp-link-btn {
+                background: transparent;
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.18));
+                color: var(--text-muted, #94a3b8);
+                border-radius: 7px;
+                padding: 4px 9px;
+                font-size: 0.72rem;
+                font-weight: 600;
+                font-family: inherit;
+                cursor: pointer;
+                transition: color 0.15s ease, border-color 0.15s ease;
+            }
+            .sp-link-btn:hover {
+                color: var(--text-strong, #f8fafc);
+                border-color: var(--primary-action, #2563eb);
+            }
+
+            .sp-master-banner {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 12px;
+                padding: 16px 20px;
+                border-radius: 14px;
+                background: var(--hero-gradient, linear-gradient(108deg, #1e3a8a 0%, #2563eb 55%, #0d9488 100%));
+                color: #ffffff;
+                cursor: pointer;
+                box-shadow: 0 8px 22px -10px rgba(37, 99, 235, 0.38);
+                transition: transform 0.16s ease, box-shadow 0.16s ease;
+            }
+            .sp-master-banner:hover {
+                transform: translateY(-1px);
+                box-shadow: 0 12px 26px -10px rgba(37, 99, 235, 0.48);
+            }
+            .sp-master-banner.is-disabled {
+                opacity: 0.6;
+                cursor: not-allowed;
+                transform: none;
+            }
+            .sp-master-title {
+                font-size: 0.96rem;
+                font-weight: 800;
+                color: #ffffff;
+                letter-spacing: -0.015em;
+            }
+            .sp-master-sub {
+                font-size: 0.78rem;
+                color: rgba(255, 255, 255, 0.84);
+                margin-top: 2px;
+            }
+            .sp-master-cta {
+                background: #ffffff;
+                color: #0f172a;
+                border: none;
+                border-radius: 8px;
+                padding: 8px 15px;
+                font-size: 0.8rem;
+                font-weight: 700;
+                font-family: inherit;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+
+            .sp-cards-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+                gap: 14px;
+            }
+            .sp-card {
+                background: var(--surface-card, #131c31);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.14));
+                border-top: 3px solid var(--sp-accent, #3b82f6);
+                border-radius: 14px;
+                padding: 16px 18px;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                gap: 14px;
+                cursor: pointer;
+                box-shadow: var(--elevation-card-shadow, none);
+                transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease;
+            }
+            .sp-card:hover:not(.is-empty) {
+                background: var(--pro-card-hover, var(--surface-card));
+                border-color: var(--border-hover, rgba(59, 130, 246, 0.55));
+                transform: translateY(-2px);
+            }
+            .sp-card.is-empty {
+                opacity: 0.62;
+                cursor: default;
+            }
+            .sp-card.is-excluded {
+                opacity: 0.68;
+                border-style: dashed;
+                border-top-style: solid;
+            }
+            .sp-card-head {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 10px;
+            }
+            .sp-card-title {
+                margin: 0;
+                font-size: 0.96rem;
+                font-weight: 700;
+                color: var(--text-strong, #f8fafc);
+                line-height: 1.3;
+            }
+            .sp-card-count-pill {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.7rem;
+                font-weight: 700;
+                color: var(--text-muted, #94a3b8);
+                background: var(--surface-subtle, #0f172a);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.16));
+                padding: 2px 8px;
+                border-radius: 999px;
+                white-space: nowrap;
+            }
+            .sp-topics-wrap {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 5px;
+                max-height: 112px;
+                overflow-y: auto;
+            }
+            .sp-topic-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                padding: 3px 8px;
+                border-radius: 7px;
+                font-size: 0.72rem;
+                font-weight: 500;
+                background: var(--surface-subtle, #0f172a);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.14));
+                color: var(--text-body, #cbd5e1);
+                max-width: 100%;
+            }
+            .sp-topic-pill-name {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .sp-topic-pill-num {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.66rem;
+                color: var(--text-muted, #94a3b8);
+                flex-shrink: 0;
+            }
+            .sp-empty-hint {
+                font-size: 0.76rem;
+                color: var(--text-dim, #64748b);
+            }
+            .sp-card-foot {
+                border-top: 1px solid var(--divider-color, rgba(148, 163, 184, 0.1));
+                padding-top: 10px;
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .sp-prog-meta {
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 0.74rem;
+                font-weight: 600;
+                color: var(--text-muted, #94a3b8);
+            }
+            .sp-prog-pct {
+                font-family: 'JetBrains Mono', monospace;
+                font-weight: 700;
+                color: var(--text-strong, #f8fafc);
+            }
+            .sp-prog-track {
+                width: 100%;
+                height: 5px;
+                border-radius: 999px;
+                background: var(--surface-subtle, rgba(148, 163, 184, 0.16));
+                overflow: hidden;
+            }
+            .sp-prog-fill {
+                height: 100%;
+                border-radius: 999px;
+                background: var(--pro-prog-fill, var(--primary-action, #2563eb));
+                transition: width 0.3s ease;
+            }
+            .sp-card-foot-actions {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                margin-top: 2px;
+            }
+            .sp-paused-tag {
+                font-size: 0.68rem;
+                font-weight: 700;
+                color: var(--warning, #f59e0b);
+            }
+            .sp-mini-action {
+                background: var(--surface-subtle, #0f172a);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.18));
+                color: var(--text-body, #cbd5e1);
+                padding: 4px 9px;
+                border-radius: 7px;
+                font-size: 0.71rem;
+                font-weight: 600;
+                font-family: inherit;
+                cursor: pointer;
+                margin-left: auto;
+            }
+            .sp-mini-action:hover {
+                border-color: var(--primary-action, #2563eb);
+                color: var(--text-strong, #f8fafc);
+            }
+
+            /* Player Blind-Mode Top Controls */
+            .sp-top-btn {
+                padding: 5px 11px;
+                border-radius: 7px;
+                font-size: 0.76rem;
+                font-weight: 700;
+                font-family: inherit;
+                cursor: pointer;
+                flex-shrink: 0;
+                transition: background 0.15s ease, border-color 0.15s ease;
+            }
+            .sp-top-btn-outline {
+                background: var(--surface-subtle, rgba(59, 130, 246, 0.12));
+                color: var(--accent-blue, #3b82f6);
+                border: 1px solid var(--border-subtle, rgba(59, 130, 246, 0.35));
+            }
+            .sp-top-btn-outline:hover {
+                border-color: var(--primary-action, #2563eb);
+            }
+            .sp-top-btn-primary {
+                background: var(--primary-action, #2563eb);
+                color: #ffffff;
+                border: 1px solid transparent;
+            }
+            .sp-top-btn-primary:hover {
+                background: var(--primary-action-hover, #1d4ed8);
+            }
+            .sp-top-btn-primary.is-done {
+                background: #10b981;
+            }
+
+            /* Reveal & Finish Modal (Dark + Clear Mode) */
+            .sp-modal-backdrop {
+                position: fixed;
+                inset: 0;
+                background: rgba(2, 6, 23, 0.72);
+                backdrop-filter: blur(6px);
+                -webkit-backdrop-filter: blur(6px);
+                z-index: 9999;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 16px;
+            }
+            .sp-modal-card {
+                background: var(--surface-card, #131c31);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+                border-radius: 16px;
+                max-width: 540px;
+                width: 100%;
+                padding: 22px 24px;
+                box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+                color: var(--text-strong, #f8fafc);
+            }
+            .sp-modal-tags {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+            }
+            .sp-modal-tag {
+                font-size: 0.72rem;
+                font-weight: 700;
+                padding: 3px 9px;
+                border-radius: 999px;
+                background: var(--surface-subtle, #0f172a);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+                color: var(--text-body, #cbd5e1);
+            }
+            .sp-modal-tag.is-primary {
+                background: var(--badge-primary-bg, rgba(37, 99, 235, 0.16));
+                border-color: transparent;
+                color: var(--badge-primary-text, #60a5fa);
+            }
+            .sp-modal-box {
+                background: var(--surface-subtle, #0f172a);
+                border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.15));
+                border-left: 3px solid var(--primary-action, #2563eb);
+                border-radius: 10px;
+                padding: 12px 14px;
+                margin-bottom: 12px;
+                font-size: 0.85rem;
+                line-height: 1.5;
+                color: var(--text-body, #cbd5e1);
+            }
+            .sp-modal-box.is-pearl {
+                border-left-color: #10b981;
+            }
+            .sp-modal-actions {
+                display: flex;
+                justify-content: flex-end;
+                gap: 8px;
+                margin-top: 16px;
+                flex-wrap: wrap;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+
+    // ============================================================================
     // 1. SPEICHER & PERSISTENZ
     // ============================================================================
     const SpecialtyStore = {
@@ -166,7 +558,7 @@
     };
 
     // ============================================================================
-    // 2. HELPER & ÜBERORDNER-AUFLÖSUNG (DIREKT AUS LOCALSTORAGE & APP-STATE)
+    // 2. HELPER & ÜBERORDNER-AUFLÖSUNG (100% SYNCHRON MIT APP.JS)
     // ============================================================================
     function escapeHtml(str) {
         if (!str) return '';
@@ -175,10 +567,6 @@
         );
     }
 
-    /**
-     * Sicheres Escaping für Strings innerhalb von inline onclick="fn('...')"-Attributen
-     * (verhindert SyntaxError bei Apostrophen, Backslashes oder Anführungszeichen im Ordnernamen).
-     */
     function escapeInlineJsArg(str) {
         return String(str || '')
             .replace(/\\/g, '\\\\')
@@ -203,9 +591,70 @@
             .replace(/^_+|_+$/g, '');
     }
 
+    function formatTopicLabel(rawName) {
+        const clean = String(rawName || '').trim();
+        const match = clean.match(/^(\d+(?:\.\d+)+)[\s_-]+(.+)$/);
+        return match ? match[2].trim() : clean;
+    }
+
     /**
-     * Liest alle existierenden Überordner in der korrekten Dashboard-Reihenfolge aus
+     * Holt IMMER alle registrierten Fälle UNGEFILTERT (Single Source of Truth).
+     * Verhindert, dass Überordner durch einen unsichtbaren Blind-Filter auf 0 fallen.
      */
+    function getAllCasesUnfiltered() {
+        if (typeof window.getRegisteredCases === 'function') {
+            return window.getRegisteredCases({ ignoreSpecialtyFilter: true }) || [];
+        }
+        if (typeof window.getCustomCases === 'function') {
+            return window.getCustomCases({ ignoreSpecialtyFilter: true }) || [];
+        }
+        return [];
+    }
+
+    function getExcludedSuperFolders() {
+        if (typeof window.getExcludedSpecialtySuperFolders === 'function') {
+            try {
+                const list = window.getExcludedSpecialtySuperFolders();
+                if (Array.isArray(list)) return list;
+            } catch (_e) {}
+        }
+        try {
+            const raw = JSON.parse(localStorage.getItem(SPECIALTY_EXCLUDED_KEY) || '[]');
+            return Array.isArray(raw) ? raw : [];
+        } catch (_e) {
+            return [];
+        }
+    }
+
+    function toggleExcludedSuperFolder(superTitle) {
+        if (typeof window.toggleSpecialtySuperFolderFilter === 'function') {
+            window.toggleSpecialtySuperFolderFilter(superTitle);
+            return;
+        }
+        const clean = String(superTitle || '').trim();
+        if (!clean) return;
+        const current = getExcludedSuperFolders();
+        const next = current.includes(clean)
+            ? current.filter(s => s !== clean)
+            : [...current, clean];
+        try {
+            localStorage.setItem(SPECIALTY_EXCLUDED_KEY, JSON.stringify(next));
+        } catch (_e) {}
+        renderSpecialtyHub();
+    }
+
+    function setAllExcludedSuperFolders(enableAll) {
+        if (typeof window.setAllSpecialtySuperFolderFilters === 'function') {
+            window.setAllSpecialtySuperFolderFilters(enableAll);
+            return;
+        }
+        const next = enableAll ? [] : getActiveSuperFoldersList();
+        try {
+            localStorage.setItem(SPECIALTY_EXCLUDED_KEY, JSON.stringify(next));
+        } catch (_e) {}
+        renderSpecialtyHub();
+    }
+
     function getActiveSuperFoldersList() {
         const defaults = [
             'Nervensystem und Sinnesorgane',
@@ -240,66 +689,120 @@
         return Array.from(new Set(list.length > 0 ? list : defaults));
     }
 
+    function matchSuperFolderName(candidate, availableSupers) {
+        if (!candidate) return null;
+        const clean = String(candidate).trim();
+        if (availableSupers.includes(clean)) return clean;
+
+        const cleanLower = clean.toLowerCase();
+        const ciMatch = availableSupers.find(s => s.toLowerCase() === cleanLower);
+        if (ciMatch) return ciMatch;
+
+        const cleanSlug = normalizeFolderSlug(clean);
+        if (cleanSlug) {
+            const slugMatch = availableSupers.find(s => normalizeFolderSlug(s) === cleanSlug);
+            if (slugMatch) return slugMatch;
+        }
+        return null;
+    }
+
     /**
-     * Ordnet jeden Unterordner / jedes Thema zuverlässig seinem Überordner zu.
-     * Berücksichtigt: 1. Manuelle Drag&Drop-Zuweisung, 2. Direkter Treffer, 3. Klinik-Heuristik, 4. App-Fallback.
+     * Ordnet jeden Unterordner exakt wie im Dashboard seinem Überordner zu:
+     * 1. Manuelles Mapping (exakt, case-insensitiv & slug-normalisiert)
+     * 2. Direkter Treffer mit einem Überordner
+     * 3. Korrekte Fach-Heuristik (Psyche/Recht & Reproduktion VOR Neuro/Tumor!)
+     * 4. Fallback auf window.getSuperFolderForCategory aus app.js
      */
     function getSuperFolderForSubTopic(subTopicName) {
         if (!subTopicName) return 'Allgemein';
         const clean = String(subTopicName).trim();
+        const cleanLower = clean.toLowerCase();
+        const cleanSlug = normalizeFolderSlug(clean);
         const availableSupers = getActiveSuperFoldersList();
 
-        // 1. Vom Nutzer gespeicherte Zuordnung aus dem Dashboard prüfen
+        // 1. Gespeichertes Drag&Drop-Mapping aus dem Dashboard prüfen
         try {
             const mapping = JSON.parse(localStorage.getItem('medcheck_folder_super_mapping') || '{}');
-            if (mapping[clean] && availableSupers.includes(mapping[clean])) {
-                return mapping[clean];
+            if (mapping && typeof mapping === 'object') {
+                let mappedTarget = mapping[clean];
+                if (!mappedTarget) {
+                    const matchedKey = Object.keys(mapping).find(k =>
+                        k.trim().toLowerCase() === cleanLower ||
+                        (cleanSlug && normalizeFolderSlug(k) === cleanSlug)
+                    );
+                    if (matchedKey) mappedTarget = mapping[matchedKey];
+                }
+                const resolvedSuper = matchSuperFolderName(mappedTarget, availableSupers);
+                if (resolvedSuper) return resolvedSuper;
             }
         } catch (_e) {}
 
-        // 2. Direkter Treffer, falls der Ordner bereits wie ein Überordner heißt
-        const directMatch = availableSupers.find(s => s.toLowerCase() === clean.toLowerCase());
+        // 2. Direkter Treffer, falls der Unterordner bereits wie ein Überordner heisst
+        const directMatch = matchSuperFolderName(clean, availableSupers);
         if (directMatch) return directMatch;
 
-        // 3. Erweiterte medizinische Heuristik (inkl. Basler Vorlesungs-Präfixe 29.2.x & 0.30.x)
-        const lower = clean.toLowerCase();
-
-        if (
-            lower.includes('0.30.') || lower.includes('psych') || lower.includes('ethik') ||
-            lower.includes('recht') || lower.includes('forens') || lower.includes('sucht') ||
-            lower.includes('schizophren') || lower.includes('neurotisch') || lower.includes('anpassung') ||
-            lower.includes('affektiv') || lower.includes('persönlichkeits') || lower.includes('suizid')
-        ) {
-            return availableSupers.includes('Psyche / Ethik / Recht') ? 'Psyche / Ethik / Recht' : 'Allgemein';
+        // 3. Explizites "Allgemein"
+        if (cleanLower === 'allgemein' || cleanLower.startsWith('allgemein') || cleanLower === 'sonstiges' || cleanLower === 'uncategorized') {
+            return matchSuperFolderName('Allgemein', availableSupers) || 'Allgemein';
         }
 
+        // 4. Fach-Heuristik in strikter Prioritätsreihenfolge (Psyche & Repro VOR Neuro!)
+        const findSuperByTokens = (tokens) =>
+            availableSupers.find(s => tokens.some(t => s.toLowerCase().includes(t))) || null;
+
+        const psycheSuper = findSuperByTokens(['psyche', 'ethik', 'recht', 'forens']);
         if (
-            lower.includes('29.2.') || lower.includes('neuro') || lower.includes('nerv') ||
-            lower.includes('sinnes') || lower.includes('auge') || lower.includes('ophthal') ||
-            lower.includes('hno') || lower.includes('hals-nasen') || lower.includes('ohr') ||
-            lower.includes('myelon') || lower.includes('rückenmark') || lower.includes('hirn') ||
-            lower.includes('hydrocephal') || lower.includes('hydrozephal') || lower.includes('liquor') ||
-            lower.includes('anfallsleiden') || lower.includes('epilep') || lower.includes('bewegungsstörung') ||
-            lower.includes('parkinson') || lower.includes('demenz') || lower.includes('infektionen des zentralen') ||
-            lower.includes('tumore') || lower.includes('schwindel') || lower.includes('kopfschmerz')
+            psycheSuper && (
+                cleanLower.includes('0.30.') || cleanLower.includes('psych') || cleanLower.includes('ethik') ||
+                cleanLower.includes('recht') || cleanLower.includes('legal') || cleanLower.includes('forens') ||
+                cleanLower.includes('thanatolog') || cleanLower.includes('leichenschau') || cleanLower.includes('toxikolog') ||
+                cleanLower.includes('sucht') || cleanLower.includes('schizophren') || cleanLower.includes('neurot') ||
+                cleanLower.includes('anpassung') || cleanLower.includes('affektiv') || cleanLower.includes('persönlichkeits') ||
+                cleanLower.includes('suizid') || cleanLower.includes('sozial') || cleanLower.includes('delir') ||
+                cleanLower.includes('depression') || cleanLower.includes('bipolar') || cleanLower.includes('angst')
+            )
         ) {
-            return availableSupers.includes('Nervensystem und Sinnesorgane') ? 'Nervensystem und Sinnesorgane' : 'Allgemein';
+            return psycheSuper;
         }
 
+        const reproSuper = findSuperByTokens(['repro', 'gyn', 'geburt']);
         if (
-            lower.includes('repro') || lower.includes('gyn') || lower.includes('geburt') ||
-            lower.includes('schwanger') || lower.includes('fertilit') || lower.includes('zyklus') ||
-            lower.includes('ovari') || lower.includes('uterus') || lower.includes('mamma')
+            reproSuper && (
+                cleanLower.includes('repro') || cleanLower.includes('gyn') || cleanLower.includes('geburt') ||
+                cleanLower.includes('schwanger') || cleanLower.includes('fertilit') || cleanLower.includes('zyklus') ||
+                cleanLower.includes('ovari') || cleanLower.includes('uterus') || cleanLower.includes('mamma') ||
+                cleanLower.includes('plazenta') || cleanLower.includes('perinatal')
+            )
         ) {
-            return availableSupers.includes('Reproduktion') ? 'Reproduktion' : 'Allgemein';
+            return reproSuper;
         }
 
-        // 4. Fallback auf globale Funktion aus app.js (falls vorhanden)
+        const neuroSuper = findSuperByTokens(['nervensystem', 'sinnesorgane', 'neuro']);
+        if (
+            neuroSuper && (
+                cleanLower.includes('29.2.') || cleanLower.includes('neuro') || cleanLower.includes('nerv') ||
+                cleanLower.includes('sinnes') || cleanLower.includes('auge') || cleanLower.includes('ophthal') ||
+                cleanLower.includes('hno') || cleanLower.includes('hals-nasen') || cleanLower.includes('ohr') ||
+                cleanLower.includes('myelon') || cleanLower.includes('rückenmark') || cleanLower.includes('hirn') ||
+                cleanLower.includes('gehirn') || cleanLower.includes('spinal') || cleanLower.includes('mening') ||
+                cleanLower.includes('hydrocephal') || cleanLower.includes('hydrozephal') || cleanLower.includes('liquor') ||
+                cleanLower.includes('anfallsleiden') || cleanLower.includes('epilep') || cleanLower.includes('bewegungsstörung') ||
+                cleanLower.includes('parkinson') || cleanLower.includes('demenz') || cleanLower.includes('infektionen des zentralen') ||
+                cleanLower.includes('schwindel') || cleanLower.includes('kopfschmerz') || cleanLower.includes('zns') ||
+                cleanLower.includes('cns') || cleanLower.includes('cjk')
+            )
+        ) {
+            return neuroSuper;
+        }
+
+        // 5. Fallback auf app.js (deckt auch weitere benutzerdefinierte Überordner ab)
         if (typeof window.getSuperFolderForCategory === 'function') {
-            return window.getSuperFolderForCategory(clean);
+            const fromApp = window.getSuperFolderForCategory(clean);
+            const matched = matchSuperFolderName(fromApp, availableSupers);
+            if (matched) return matched;
         }
 
-        return 'Allgemein';
+        return matchSuperFolderName('Allgemein', availableSupers) || 'Allgemein';
     }
 
     function resolveSubTopicForCase(caseObj) {
@@ -309,17 +812,14 @@
 
     function resolveSuperFolderForCase(caseObj) {
         if (!caseObj) return 'Allgemein';
-        const subTopic = resolveSubTopicForCase(caseObj);
-        return getSuperFolderForSubTopic(subTopic);
+        return getSuperFolderForSubTopic(resolveSubTopicForCase(caseObj));
     }
 
     // ============================================================================
-    // 2B. 100%-SYNCHRONISATION DER DASHBOARD-ORDNER FÜR MINDMAP.JS (V7.1+)
+    // 2B. LIVE-SYNCHRONISATION DER DASHBOARD-ORDNER FÜR MINDMAP.JS
     // ============================================================================
     function getMindmapFolderIdForSuperTitle(superTitle) {
         const clean = String(superTitle || '').trim();
-        // 'Allgemein' auf 'sonstige' mappen, damit mindmap.js exakt diesen Ordner
-        // als Auffangordner nutzt und keinen doppelten "Allgemein & Weitere Fächer"-Ordner erzeugt.
         if (clean.toLowerCase() === 'allgemein') return 'sonstige';
         return normalizeFolderSlug(clean) || 'sonstige';
     }
@@ -327,7 +827,7 @@
     function getStyleMetaForSuperFolder(superTitle) {
         const lower = String(superTitle || '').toLowerCase();
         if (lower === 'allgemein') {
-            return { icon: '📂', color: '#94a3b8', keywords: [] };
+            return { icon: '📂', color: '#64748b', keywords: [] };
         }
         const matched = SUPER_FOLDER_STYLE_RULES.find(rule =>
             rule.match.some(token => lower.includes(token))
@@ -335,14 +835,9 @@
         if (matched) {
             return { icon: matched.icon, color: matched.color, keywords: [...matched.keywords] };
         }
-        return { icon: '📁', color: '#38bdf8', keywords: [lower] };
+        return { icon: '📁', color: '#3b82f6', keywords: [lower] };
     }
 
-    /**
-     * Erzeugt live das exakte Ordner-Array im Format von js/mindmap.js:
-     * [{ id, label, icon, color, keywords, orderIndex }]
-     * Inklusive aller Unterthemen aus Dashboard-Mapping & registrierten Fällen als Auto-Sortier-Keywords.
-     */
     function buildDashboardFoldersForMindmap() {
         if (Array.isArray(manualDashboardFoldersOverride) && manualDashboardFoldersOverride.length > 0) {
             return manualDashboardFoldersOverride;
@@ -352,20 +847,20 @@
         const extraKeywordsBySuper = new Map();
         superFolders.forEach(s => extraKeywordsBySuper.set(s, new Set()));
 
-        // 1. Manuelle Unterordner -> Überordner Zuordnungen aus dem Dashboard als Keywords übernehmen
         try {
             const mapping = JSON.parse(localStorage.getItem('medcheck_folder_super_mapping') || '{}');
             if (mapping && typeof mapping === 'object') {
                 Object.entries(mapping).forEach(([subTopic, superName]) => {
-                    if (extraKeywordsBySuper.has(superName) && subTopic) {
-                        extraKeywordsBySuper.get(superName).add(String(subTopic).trim().toLowerCase());
+                    const resolvedSuper = matchSuperFolderName(superName, superFolders);
+                    if (resolvedSuper && extraKeywordsBySuper.has(resolvedSuper) && subTopic) {
+                        extraKeywordsBySuper.get(resolvedSuper).add(String(subTopic).trim().toLowerCase());
                     }
                 });
             }
         } catch (_e) {}
 
-        // 2. Unterthemen aus allen aktuell registrierten Fällen als zusätzliche Keywords aufnehmen
-        const allCases = typeof window.getRegisteredCases === 'function' ? window.getRegisteredCases() : [];
+        // Immer ungefiltert lesen, damit der Mindmap-Sync nicht von Blind-Filtern abhängt
+        const allCases = getAllCasesUnfiltered();
         allCases.forEach(c => {
             const sTitle = resolveSuperFolderForCase(c);
             const subTopic = resolveSubTopicForCase(c);
@@ -377,9 +872,7 @@
         const seenIds = new Set();
         return superFolders.map((superTitle, idx) => {
             let id = getMindmapFolderIdForSuperTitle(superTitle);
-            if (seenIds.has(id)) {
-                id = `${id}_${idx + 1}`;
-            }
+            if (seenIds.has(id)) id = `${id}_${idx + 1}`;
             seenIds.add(id);
 
             const styleMeta = getStyleMetaForSuperFolder(superTitle);
@@ -403,16 +896,13 @@
         });
     }
 
-    /**
-     * Öffnet direkt aus einer Dashboard-Überordner-Karte den passenden Fachordner im Mindmap-Labor
-     */
     function openMindmapsForSuperFolder(superTitle) {
         if (!window.MindmapModule || typeof window.MindmapModule.openFolder !== 'function') return;
         const folderId = getMindmapFolderIdForSuperTitle(superTitle);
 
         if (typeof window.switchTab === 'function') {
             try {
-                const mindmapNavBtn = document.querySelector('[data-tab="mindmap"], [onclick*="mindmap"]');
+                const mindmapNavBtn = document.querySelector('[data-view="mindmap"], [data-tab="mindmap"], [onclick*="mindmap"]');
                 window.switchTab('mindmap', mindmapNavBtn || undefined);
             } catch (_e) {}
         }
@@ -420,14 +910,16 @@
     }
 
     /**
-     * Holt ausnahmslos ALLE Fälle, die im gewählten Überordner liegen
+     * Holt alle Fälle eines Überordners (oder alle aktiven Überordner bei '__ALL_SUPER_FOLDERS__').
+     * Ein gezielt angeklickter Überordner liefert IMMER alle seine Fälle – unabhängig vom Gesamt-Filter.
      */
     function getSpecialtyCases(superFolderName) {
-        const all = typeof window.getRegisteredCases === 'function' ? window.getRegisteredCases() : [];
+        const all = getAllCasesUnfiltered();
         if (superFolderName === '__ALL_SUPER_FOLDERS__') {
-            return all;
+            const excluded = new Set(getExcludedSuperFolders());
+            return all.filter(c => !excluded.has(resolveSuperFolderForCase(c)));
         }
-        const target = (superFolderName || '').trim();
+        const target = String(superFolderName || '').trim();
         return all.filter(c => resolveSuperFolderForCase(c) === target);
     }
 
@@ -440,26 +932,20 @@
         return a;
     }
 
-    /**
-     * Erstellt die zufällige Queue für ALLE Themen innerhalb des gewählten Überordners.
-     * Noch nicht gelöste Themen kommen zuerst dran; sind alle gelöst, werden alle frisch gemischt.
-     */
     function buildQueue(superFolderName) {
         const allMatching = getSpecialtyCases(superFolderName);
         const allIds = allMatching.map(c => c.case_id).filter(Boolean);
         const doneSet = new Set(SpecialtyStore.get(superFolderName).completedCaseIds.filter(id => allIds.includes(id)));
 
         const unsolved = shuffleFisherYates(allIds.filter(id => !doneSet.has(id)));
-        if (unsolved.length > 0) {
-            return unsolved;
-        }
-        return shuffleFisherYates(allIds);
+        return unsolved.length > 0 ? unsolved : shuffleFisherYates(allIds);
     }
 
     // ============================================================================
-    // 3. TOP-BUTTONS IM PLAYER ("🔍 Diagnose" & "Nächstes Thema ➔")
+    // 3. TOP-BUTTONS IM PLAYER ("Diagnose" & "Nächstes Thema")
     // ============================================================================
     function ensureTopNewCaseButton() {
+        ensureSpecialtyStyles();
         const badge = document.getElementById('player-case-badge-title');
         const wrap = badge ? badge.parentElement : null;
         if (!wrap) return;
@@ -474,9 +960,9 @@
             revealBtn = document.createElement('button');
             revealBtn.id = 'btn-top-reveal-case';
             revealBtn.type = 'button';
-            revealBtn.innerHTML = '🔍 Diagnose';
+            revealBtn.className = 'sp-top-btn sp-top-btn-outline';
+            revealBtn.textContent = 'Diagnose';
             revealBtn.title = 'Diagnose & Take-Home-Pearl aufdecken';
-            revealBtn.style.cssText = 'background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.4); padding: 5px 12px; border-radius: 6px; font-weight: 700; font-size: 0.78rem; cursor: pointer; transition: all 0.15s ease; flex-shrink: 0;';
             revealBtn.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -490,10 +976,8 @@
             newBtn = document.createElement('button');
             newBtn.id = 'btn-top-new-case';
             newBtn.type = 'button';
-            newBtn.innerHTML = 'Nächstes Thema ➔';
-            newBtn.style.cssText = 'background: #0284c7; color: #ffffff; border: none; padding: 6px 14px; border-radius: 6px; font-weight: 700; font-size: 0.8rem; cursor: pointer; transition: background 0.15s ease; box-shadow: 0 2px 8px rgba(2, 132, 199, 0.4); flex-shrink: 0;';
-            newBtn.onmouseenter = () => newBtn.style.background = '#0369a1';
-            newBtn.onmouseleave = () => newBtn.style.background = '#0284c7';
+            newBtn.className = 'sp-top-btn sp-top-btn-primary';
+            newBtn.textContent = 'Nächster Fall →';
             newBtn.onclick = (e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -513,7 +997,20 @@
     function startSpecialty(superFolderName) {
         const cases = getSpecialtyCases(superFolderName);
         if (!cases.length) {
-            alert(`Im Überordner "${superFolderName}" befinden sich aktuell noch keine Fälle.`);
+            const msg = superFolderName === '__ALL_SUPER_FOLDERS__'
+                ? 'Aktiviere zuerst mindestens einen Überordner mit Fällen im Filter oben.'
+                : `Im Überordner „${superFolderName}“ befinden sich aktuell noch keine Fälle.`;
+            if (window.MedUI && typeof window.MedUI.openDialog === 'function') {
+                window.MedUI.openDialog({
+                    kicker: 'Blind-Modus',
+                    title: 'Keine Fälle im Pool',
+                    message: msg,
+                    confirmText: 'OK',
+                    cancelText: ''
+                });
+            } else {
+                alert(msg);
+            }
             return;
         }
 
@@ -538,23 +1035,30 @@
     function nextSpecialtyCase() {
         window.closeRevealModal();
 
-        if (specialtySession.queue && specialtySession.queue.length > 0) {
+        const allById = new Map(getAllCasesUnfiltered().map(c => [c.case_id, c]));
+
+        while (specialtySession.queue && specialtySession.queue.length > 0) {
             const nextId = specialtySession.queue.shift();
+            const targetCaseObj = allById.get(nextId);
+            if (!targetCaseObj) continue;
+
             specialtySession.currentIndex++;
             specialtySession.currentId = nextId;
             specialtySession.recorded = false;
 
             const nextBtn = document.getElementById('btn-top-new-case');
             if (nextBtn) {
-                nextBtn.style.background = '#0284c7';
+                nextBtn.classList.remove('is-done');
                 const remaining = specialtySession.queue.length;
-                nextBtn.innerText = remaining > 0
-                    ? `Nächstes Thema (${specialtySession.currentIndex}/${specialtySession.totalCount}) ➔`
-                    : 'Fachrichtung abschließen ✓';
+                nextBtn.textContent = remaining > 0
+                    ? `Nächster (${specialtySession.currentIndex}/${specialtySession.totalCount}) →`
+                    : 'Abschließen ✓';
             }
 
             if (typeof window.loadCaseById === 'function') {
-                window.loadCaseById(nextId, { specialty: true });
+                // overrideCase verhindert, dass ein einzelner Überordner-Klick von einem
+                // aktiven Gesamt-Filter in app.js blockiert wird
+                window.loadCaseById(nextId, { specialty: true, overrideCase: targetCaseObj });
             }
             setTimeout(ensureTopNewCaseButton, 50);
             return;
@@ -570,15 +1074,15 @@
         const wrap = badge ? badge.parentElement : null;
 
         if (wrap && wrap.firstChild && wrap.firstChild.nodeType === Node.TEXT_NODE) {
-            wrap.firstChild.nodeValue = blind ? 'Überordner: ' : 'Aktiver Fall: ';
+            wrap.firstChild.nodeValue = blind ? 'Blind-Modus: ' : 'Aktiver Fall: ';
         }
 
         if (badge) {
             if (blind) {
                 const rawField = specialtySession.field || resolveSuperFolderForCase(caseData);
-                const displayField = rawField === '__ALL_SUPER_FOLDERS__' ? '⚡ Gesamt-Rotation (Alle Fächer)' : rawField;
+                const displayField = rawField === '__ALL_SUPER_FOLDERS__' ? 'Gesamt-Rotation' : rawField;
                 const progressText = specialtySession.totalCount > 0
-                    ? ` • Fall ${specialtySession.currentIndex}/${specialtySession.totalCount}`
+                    ? ` · ${specialtySession.currentIndex}/${specialtySession.totalCount}`
                     : '';
                 badge.innerText = `${displayField}${progressText}`;
             } else if (caseData) {
@@ -627,62 +1131,65 @@
             recordSpecialtyCompletion();
             const nextBtn = document.getElementById('btn-top-new-case');
             if (nextBtn) {
-                nextBtn.style.background = '#10b981';
+                nextBtn.classList.add('is-done');
                 const hasMore = specialtySession.queue && specialtySession.queue.length > 0;
-                nextBtn.innerText = hasMore
-                    ? `✔ Gelöst! Nächstes Thema (${specialtySession.currentIndex}/${specialtySession.totalCount}) ➔`
-                    : '✔ Gelöst! Fachrichtung abschließen 🏆';
+                nextBtn.textContent = hasMore
+                    ? `✓ Gelöst · Weiter (${specialtySession.currentIndex}/${specialtySession.totalCount}) →`
+                    : '✓ Gelöst · Abschließen';
             }
         }
     }
 
     function closeRevealModal() {
-        document.getElementById('reveal-modal')?.remove();
+        document.getElementById(MODAL_ID)?.remove();
+        const staticModal = document.getElementById('reveal-modal');
+        if (staticModal) staticModal.style.display = 'none';
     }
 
     function revealDiagnosis() {
         if (!window.activeCaseData) return;
+        ensureSpecialtyStyles();
+
         const meta = window.activeCaseData.metadata || {};
         const doc = window.activeCaseData.extra_tasks?.doctordle;
         const pearl = (Array.isArray(doc) ? doc[0] : doc)?.learning_pearl || '';
         const summary = window.activeCaseData.case_overview?.summary || '';
         const superField = resolveSuperFolderForCase(window.activeCaseData);
-        const subTopic = resolveSubTopicForCase(window.activeCaseData);
+        const subTopic = formatTopicLabel(resolveSubTopicForCase(window.activeCaseData));
         const primary = meta.primary_disease || meta.title || window.activeCaseData.case_id;
         const hasMore = specialtySession.queue && specialtySession.queue.length > 0;
 
         const modalHtml = `
-            <div id="reveal-modal" style="position:fixed; inset:0; background:rgba(0,0,0,0.82); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;">
-                <div style="background:#1e293b; border:1px solid #334155; border-radius:14px; max-width:560px; width:100%; padding:24px; box-shadow:0 10px 30px rgba(0,0,0,0.6); color:#f8fafc;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">
-                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                            <span style="background:#0284c7; color:#fff; padding:4px 10px; border-radius:12px; font-size:0.75rem; font-weight:700;">📂 ${escapeHtml(superField)}</span>
-                            <span style="background:rgba(148,163,184,0.15); color:#cbd5e1; padding:4px 10px; border-radius:12px; font-size:0.75rem; font-weight:600;">📁 ${escapeHtml(subTopic)}</span>
+            <div id="${MODAL_ID}" class="sp-modal-backdrop" onclick="if(event.target === this) window.closeRevealModal()">
+                <div class="sp-modal-card" role="dialog" aria-modal="true">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:14px;">
+                        <div class="sp-modal-tags">
+                            <span class="sp-modal-tag is-primary">${escapeHtml(superField)}</span>
+                            <span class="sp-modal-tag">${escapeHtml(subTopic)}</span>
                         </div>
-                        <button type="button" onclick="window.closeRevealModal()" style="background:none; border:none; color:#94a3b8; font-size:1.4rem; cursor:pointer;">&times;</button>
+                        <button type="button" onclick="window.closeRevealModal()" style="background:none; border:none; color:var(--text-muted); font-size:1.35rem; cursor:pointer; line-height:1;">&times;</button>
                     </div>
-                    <span style="color:#94a3b8; font-size:0.78rem; text-transform:uppercase; font-weight:600; letter-spacing:0.5px;">Entschlüsselte Diagnose:</span>
-                    <h2 style="color:#38bdf8; margin:4px 0 8px 0; font-size:1.35rem;">${escapeHtml(primary)}</h2>
-                    <p style="color:#cbd5e1; font-size:0.9rem; margin-bottom:16px;">${escapeHtml(meta.title || '')}</p>
+                    <h2 style="color:var(--accent-blue); margin:0 0 6px 0; font-size:1.25rem; font-weight:800;">${escapeHtml(primary)}</h2>
+                    <p style="color:var(--text-muted); font-size:0.86rem; margin:0 0 16px 0;">${escapeHtml(meta.title || '')}</p>
 
                     ${summary ? `
-                        <div style="background:#0f172a; padding:12px; border-radius:8px; border-left:3px solid #38bdf8; margin-bottom:14px;">
-                            <h4 style="margin:0 0 6px 0; font-size:0.82rem; color:#94a3b8;">Pathophysiologische Synthese:</h4>
-                            <p style="margin:0; font-size:0.85rem; line-height:1.45;">${escapeHtml(summary)}</p>
+                        <div class="sp-modal-box">
+                            <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); margin-bottom:4px;">Synthese</div>
+                            <div>${escapeHtml(summary)}</div>
                         </div>
                     ` : ''}
 
                     ${pearl ? `
-                        <div style="background:rgba(16,185,129,0.1); border:1px solid #10b981; padding:12px; border-radius:8px; margin-bottom:18px;">
-                            <strong style="color:#10b981; font-size:0.85rem;">💡 Klinische Take-Home-Pearl:</strong>
-                            <p style="margin:4px 0 0 0; font-size:0.85rem; line-height:1.4;">${escapeHtml(pearl)}</p>
+                        <div class="sp-modal-box is-pearl">
+                            <div style="font-size:0.72rem; font-weight:700; text-transform:uppercase; color:#10b981; margin-bottom:4px;">Take-Home-Pearl</div>
+                            <div>${escapeHtml(pearl)}</div>
                         </div>
                     ` : ''}
 
-                    <div style="display:flex; gap:10px; justify-content:flex-end;">
-                        <button type="button" onclick="window.closeRevealModal()" style="background:#334155; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:600; font-size:0.85rem;">Weiter im Fall</button>
-                        <button type="button" onclick="window.nextSpecialtyCase()" style="background:#0284c7; color:#fff; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-weight:700; font-size:0.85rem;">
-                            ${hasMore ? 'Nächstes Thema ➔' : 'Fachrichtung abschließen 🏆'}
+                    <div class="sp-modal-actions">
+                        <button type="button" class="action-btn secondary btn-sm" onclick="window.closeRevealModal()">Im Fall bleiben</button>
+                        <button type="button" class="action-btn btn-sm" onclick="window.nextSpecialtyCase()">
+                            ${hasMore ? 'Nächster Fall →' : 'Abschließen'}
                         </button>
                     </div>
                 </div>
@@ -694,25 +1201,25 @@
     }
 
     function showSpecialtyFinished() {
+        ensureSpecialtyStyles();
         const rawField = specialtySession.field || 'Fachrichtung';
-        const displayField = rawField === '__ALL_SUPER_FOLDERS__' ? 'Gesamt-Rotation (Alle Überordner)' : rawField;
+        const displayField = rawField === '__ALL_SUPER_FOLDERS__' ? 'Gesamt-Rotation' : rawField;
         const escapedFieldJs = escapeInlineJsArg(rawField);
         const totalPlayed = specialtySession.totalCount || getSpecialtyCases(rawField).length;
 
         const modalHtml = `
-            <div id="reveal-modal" style="position:fixed; inset:0; background:rgba(0,0,0,0.85); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px;">
-                <div style="background:#1e293b; border:1px solid #38bdf8; border-radius:14px; max-width:500px; width:100%; padding:28px; text-align:center; box-shadow:0 10px 30px rgba(0,0,0,0.6); color:#f8fafc;">
-                    <div style="font-size:2.6rem; margin-bottom:10px;">🏆</div>
-                    <h2 style="color:#38bdf8; margin:0 0 10px 0;">Überordner komplett gemeistert!</h2>
-                    <p style="color:#cbd5e1; font-size:0.92rem; line-height:1.5; margin-bottom:20px;">
-                        Du hast alle <strong>${totalPlayed} Fälle & Themen</strong> aus <strong>${escapeHtml(displayField)}</strong> restlos durchgespielt!
+            <div id="${MODAL_ID}" class="sp-modal-backdrop" onclick="if(event.target === this) window.closeRevealModal()">
+                <div class="sp-modal-card" role="dialog" aria-modal="true" style="text-align:center; max-width:460px;">
+                    <h2 style="color:var(--accent-blue); margin:0 0 8px 0; font-size:1.2rem;">Durchlauf abgeschlossen</h2>
+                    <p style="color:var(--text-body); font-size:0.88rem; line-height:1.5; margin:0 0 20px 0;">
+                        Alle <strong>${totalPlayed} Fälle</strong> aus <strong>${escapeHtml(displayField)}</strong> durchgespielt.
                     </p>
-                    <div style="display:flex; flex-direction:column; gap:10px;">
-                        <button type="button" onclick="window.SpecialtyStore.resetCompleted('${escapedFieldJs}'); window.startSpecialty('${escapedFieldJs}');" style="background:#0284c7; color:#fff; border:none; padding:11px; border-radius:8px; cursor:pointer; font-weight:700; font-size:0.9rem;">
-                            🔄 Alle Themen neu mischen & nochmal trainieren
+                    <div style="display:flex; flex-direction:column; gap:8px;">
+                        <button type="button" class="action-btn" onclick="window.SpecialtyStore.resetCompleted('${escapedFieldJs}'); window.startSpecialty('${escapedFieldJs}');">
+                            Neu mischen &amp; wiederholen
                         </button>
-                        <button type="button" onclick="window.closeRevealModal(); window.isSpecialtyBlindMode = false; window.switchTab('dashboard', document.querySelectorAll('.nav-item')[0]); window.setLearningMode('specialty');" style="background:#334155; color:#fff; border:none; padding:11px; border-radius:8px; cursor:pointer; font-weight:600; font-size:0.9rem;">
-                            Zurück zur Fachrichtungs-Übersicht
+                        <button type="button" class="action-btn secondary" onclick="window.closeRevealModal(); window.isSpecialtyBlindMode = false; window.switchTab('dashboard', document.getElementById('nav-dashboard')); window.setLearningMode('specialty');">
+                            Zurück zur Übersicht
                         </button>
                     </div>
                 </div>
@@ -723,30 +1230,24 @@
     }
 
     // ============================================================================
-    // 6. DASHBOARD-HUB RENDERING (ZEIGT NUR DIE ÜBERORDNER ALS KARTEN)
+    // 6. DASHBOARD-HUB RENDERING (ÜBERORDNER-KARTEN + LAZY-SAFE FILTERLEISTE)
     // ============================================================================
-    function setLearningMode(mode) {
-        const isSpecialty = mode === 'specialty';
-        const topicWrapper = document.getElementById('super-folders-wrapper') || document.getElementById('topic-grid');
-        const specialtyHub = document.getElementById('specialty-hub');
-
-        if (topicWrapper) topicWrapper.style.display = isSpecialty ? 'none' : 'flex';
-        if (specialtyHub) specialtyHub.style.display = isSpecialty ? 'block' : 'none';
-
-        document.getElementById('seg-topic')?.classList.toggle('active', !isSpecialty);
-        document.getElementById('seg-specialty')?.classList.toggle('active', isSpecialty);
-
-        if (isSpecialty) renderSpecialtyHub();
-    }
-
     function renderSpecialtyHub() {
+        ensureSpecialtyStyles();
         const hub = document.getElementById('specialty-hub');
         if (!hub) return;
 
-        const allCases = typeof window.getRegisteredCases === 'function' ? window.getRegisteredCases() : [];
-        const superOrder = getActiveSuperFoldersList();
+        // Sicherstellen, dass der Container vollbreit rendert (app.js setzt ggf. display: grid)
+        if (hub.style.display !== 'none') {
+            hub.style.display = 'block';
+        }
 
-        // Optional: Live-Mindmap-Zahlen pro Überordner abrufen (falls MindmapModule geladen)
+        // IMMER ungefiltert laden -> kein Überordner erscheint mehr fälschlich leer!
+        const allCases = getAllCasesUnfiltered();
+        const superOrder = getActiveSuperFoldersList();
+        const excludedList = getExcludedSuperFolders();
+        const excludedSet = new Set(excludedList);
+
         const mindmapCountByFolderId = new Map();
         const hasMindmapModule = Boolean(window.MindmapModule && typeof window.MindmapModule.openFolder === 'function');
         if (hasMindmapModule && typeof window.MindmapModule.getFoldersWithStats === 'function') {
@@ -776,102 +1277,146 @@
 
         const entries = Array.from(superMap.entries());
         if (!entries.length) {
-            hub.innerHTML = '<div style="color:#94a3b8; padding:20px;">Keine Überordner verfügbar.</div>';
+            hub.innerHTML = '<div class="sp-empty-hint" style="padding:20px;">Keine Fachrichtungen verfügbar.</div>';
             return;
         }
 
-        const totalAllCases = allCases.length;
+        const activeTotalCases = entries
+            .filter(([sTitle]) => !excludedSet.has(sTitle))
+            .reduce((sum, [, d]) => sum + d.cases.length, 0);
 
-        hub.innerHTML = `
-            <!-- Master-Banner für interdisziplinäre Staatsexamens-Rotation über alle Überordner -->
-            <div onclick="window.startSpecialty('__ALL_SUPER_FOLDERS__')"
-                 onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.startSpecialty('__ALL_SUPER_FOLDERS__');}"
-                 role="button" tabindex="0"
-                 style="margin-top:15px; margin-bottom:18px; padding:16px 20px; border-radius:14px; background:linear-gradient(135deg, rgba(2,132,199,0.22), rgba(99,102,241,0.18)); border:1px solid rgba(56,189,248,0.45); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; cursor:pointer; transition:transform 0.18s ease;">
-                <div>
-                    <div style="display:flex; align-items:center; gap:8px; color:#38bdf8; font-weight:800; font-size:1rem;">
-                        <span>⚡ Staatsexamens-Modus: Blind-Triage über alle Überordner</span>
-                    </div>
-                    <div style="color:#cbd5e1; font-size:0.82rem; margin-top:3px;">
-                        Mischt alle <strong>${totalAllCases} Krankheitsbilder</strong> aus sämtlichen Fachrichtungen ohne Vorab-Hinweis auf das Organsystem.
-                    </div>
-                </div>
-                <button type="button" onclick="event.stopPropagation(); window.startSpecialty('__ALL_SUPER_FOLDERS__');" style="background:#0284c7; color:#fff; border:none; padding:8px 16px; border-radius:8px; font-weight:700; font-size:0.84rem; cursor:pointer; white-space:nowrap;">
-                    Gesamt-Rotation starten ➔
+        const hasExcluded = entries.some(([sTitle]) => excludedSet.has(sTitle));
+
+        const filterChipsHtml = entries.map(([sTitle, data]) => {
+            const isExcluded = excludedSet.has(sTitle);
+            const escapedJs = escapeInlineJsArg(sTitle);
+            return `
+                <button type="button"
+                        class="sp-chip ${isExcluded ? 'is-excluded' : 'is-active'}"
+                        onclick="window.SpecialtyModule.toggleFilter('${escapedJs}')"
+                        title="${isExcluded ? 'Für Gesamt-Rotation aktivieren' : 'Aus Gesamt-Rotation ausblenden'}">
+                    <span>${escapeHtml(sTitle)}</span>
+                    <span class="sp-chip-count">${data.cases.length}</span>
                 </button>
-            </div>
+            `;
+        }).join('');
 
-            <!-- Karten der Überordner (Fachrichtungen) -->
-            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(310px, 1fr)); gap:18px;">
-                ${entries.map(([superTitle, data]) => {
-                    const count = data.cases.length;
-                    const subTopicsEntries = Array.from(data.subTopics.entries());
-                    const validIds = new Set(data.cases.map(c => c.case_id));
-                    const done = SpecialtyStore.get(superTitle).completedCaseIds.filter(id => validIds.has(id)).length;
-                    const pct = count > 0 ? Math.round((done / count) * 100) : 0;
-                    const escapedSuperJs = escapeInlineJsArg(superTitle);
-                    const styleMeta = getStyleMetaForSuperFolder(superTitle);
-                    const folderId = getMindmapFolderIdForSuperTitle(superTitle);
-                    const mmCount = mindmapCountByFolderId.get(folderId) || 0;
+        const cardsHtml = entries.map(([superTitle, data]) => {
+            const count = data.cases.length;
+            const isExcluded = excludedSet.has(superTitle);
+            const subTopicsEntries = Array.from(data.subTopics.entries());
+            const validIds = new Set(data.cases.map(c => c.case_id));
+            const done = SpecialtyStore.get(superTitle).completedCaseIds.filter(id => validIds.has(id)).length;
+            const pct = count > 0 ? Math.round((done / count) * 100) : 0;
+            const escapedSuperJs = escapeInlineJsArg(superTitle);
+            const styleMeta = getStyleMetaForSuperFolder(superTitle);
+            const folderId = getMindmapFolderIdForSuperTitle(superTitle);
+            const mmCount = mindmapCountByFolderId.get(folderId) || 0;
 
-                    const topicsPillsHtml = subTopicsEntries.length > 0
-                        ? subTopicsEntries.map(([topicName, topicCaseCount]) =>
-                            `<span style="background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.25); color:#e2e8f0; padding:4px 9px; border-radius:8px; font-size:0.74rem; font-weight:600; display:inline-flex; align-items:center; gap:5px;">
-                                <span>📁 ${escapeHtml(topicName)}</span>
-                                <span style="color:#38bdf8; font-family:'JetBrains Mono', monospace; font-size:0.7rem;">(${topicCaseCount})</span>
-                            </span>`
-                          ).join('')
-                        : `<span style="color:#64748b; font-size:0.78rem; font-style:italic;">Noch keine Themen in diesem Überordner</span>`;
-
+            const topicsPillsHtml = subTopicsEntries.length > 0
+                ? subTopicsEntries.map(([topicName, topicCaseCount]) => {
+                    const cleanLabel = formatTopicLabel(topicName);
                     return `
-                        <div class="specialty-card" role="button" tabindex="0"
-                             onclick="window.startSpecialty('${escapedSuperJs}')"
-                             onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.startSpecialty('${escapedSuperJs}');}"
-                             style="background:#1e293b; border:1px solid ${count > 0 ? '#334155' : 'rgba(51,65,85,0.4)'}; border-top:3px solid ${escapeHtml(styleMeta.color)}; padding:22px; border-radius:14px; cursor:${count > 0 ? 'pointer' : 'not-allowed'}; opacity:${count > 0 ? '1' : '0.72'}; display:flex; flex-direction:column; justify-content:space-between; gap:16px; transition:all 0.2s ease; box-shadow:0 4px 16px rgba(0,0,0,0.25);">
-                            <div>
-                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:12px;">
-                                    <h3 style="color:#38bdf8; margin:0; font-size:1.15rem; font-weight:800; line-height:1.3;">
-                                        ${escapeHtml(styleMeta.icon)} ${escapeHtml(superTitle)}
-                                    </h3>
-                                    <span style="background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.3); padding:3px 9px; border-radius:20px; font-size:0.73rem; font-weight:700; white-space:nowrap;">
-                                        ${subTopicsEntries.length} ${subTopicsEntries.length === 1 ? 'Thema' : 'Themen'}
-                                    </span>
-                                </div>
-                                <div style="font-size:0.75rem; color:#94a3b8; margin-bottom:8px; font-weight:600; text-transform:uppercase; letter-spacing:0.4px;">
-                                    Enthaltene Themenbereiche (Zufalls-Pool):
-                                </div>
-                                <div style="display:flex; flex-wrap:wrap; gap:6px; max-height:135px; overflow-y:auto; padding-right:2px;">
-                                    ${topicsPillsHtml}
-                                </div>
-                            </div>
+                        <span class="sp-topic-pill" title="${escapeHtml(topicName)}">
+                            <span class="sp-topic-pill-name">${escapeHtml(cleanLabel)}</span>
+                            <span class="sp-topic-pill-num">${topicCaseCount}</span>
+                        </span>`;
+                }).join('')
+                : `<span class="sp-empty-hint">Keine Fälle</span>`;
 
-                            <div style="border-top:1px solid rgba(148,163,184,0.12); padding-top:12px;">
-                                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; color:#cbd5e1; font-size:0.82rem; margin-bottom:7px; font-weight:700; flex-wrap:wrap;">
-                                    <span>🎯 ${count} ${count === 1 ? 'Krankheitsbild' : 'Krankheitsbilder'} gesamt</span>
-                                    <span style="color:${pct === 100 && count > 0 ? '#10b981' : '#38bdf8'};">${done}/${count} gelöst (${pct}%)</span>
-                                </div>
-                                <div style="background:rgba(0,0,0,0.5); height:8px; border-radius:10px; overflow:hidden;">
-                                    <div style="width:${pct}%; background:${pct === 100 ? '#10b981' : '#38bdf8'}; height:100%; transition:width 0.3s ease;"></div>
-                                </div>
+            return `
+                <div class="sp-card specialty-card ${count === 0 ? 'is-empty' : ''} ${isExcluded ? 'is-excluded' : ''}"
+                     style="--sp-accent: ${escapeHtml(styleMeta.color)};"
+                     role="button"
+                     tabindex="0"
+                     onclick="window.startSpecialty('${escapedSuperJs}')"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.startSpecialty('${escapedSuperJs}');}">
+                    <div>
+                        <div class="sp-card-head">
+                            <h3 class="sp-card-title">${escapeHtml(superTitle)}</h3>
+                            <span class="sp-card-count-pill">${count}</span>
+                        </div>
+                        <div class="sp-topics-wrap" style="margin-top: 12px;">
+                            ${topicsPillsHtml}
+                        </div>
+                    </div>
+
+                    <div class="sp-card-foot">
+                        <div class="sp-prog-meta">
+                            <span>${done}/${count} gelöst</span>
+                            <span class="sp-prog-pct">${pct}%</span>
+                        </div>
+                        <div class="sp-prog-track">
+                            <div class="sp-prog-fill" style="width:${pct}%; ${pct === 100 && count > 0 ? 'background:#10b981;' : ''}"></div>
+                        </div>
+                        ${(isExcluded || hasMindmapModule) ? `
+                            <div class="sp-card-foot-actions">
+                                ${isExcluded ? `<span class="sp-paused-tag">Aus Gesamt-Rotation ausgeblendet</span>` : ''}
                                 ${hasMindmapModule ? `
-                                    <div style="display:flex; justify-content:flex-end; margin-top:10px;">
-                                        <button type="button"
-                                                onclick="event.stopPropagation(); window.SpecialtyModule.openMindmaps('${escapedSuperJs}');"
-                                                title="Direkt die Mindmaps aus diesem Überordner öffnen"
-                                                style="background:rgba(56,189,248,0.12); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); padding:5px 10px; border-radius:8px; font-size:0.75rem; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
-                                            🕸️ Mindmaps (${mmCount}) ➔
-                                        </button>
-                                    </div>
+                                    <button type="button"
+                                            class="sp-mini-action"
+                                            onclick="event.stopPropagation(); window.SpecialtyModule.openMindmaps('${escapedSuperJs}');"
+                                            title="Mindmaps dieses Fachs öffnen">
+                                        Mindmaps (${mmCount})
+                                    </button>
                                 ` : ''}
                             </div>
-                        </div>`;
-                }).join('')}
+                        ` : ''}
+                    </div>
+                </div>`;
+        }).join('');
+
+        hub.innerHTML = `
+            <div class="sp-hub-stack">
+                <div class="sp-filter-strip">
+                    <div class="sp-filter-chips">
+                        ${filterChipsHtml}
+                    </div>
+                    <div class="sp-filter-actions">
+                        ${hasExcluded ? `<button type="button" class="sp-link-btn" onclick="window.SpecialtyModule.setAllFilters(true)">Alle aktivieren</button>` : ''}
+                    </div>
+                </div>
+
+                <div class="sp-master-banner ${activeTotalCases === 0 ? 'is-disabled' : ''}"
+                     onclick="window.startSpecialty('__ALL_SUPER_FOLDERS__')"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.startSpecialty('__ALL_SUPER_FOLDERS__');}"
+                     role="button"
+                     tabindex="0">
+                    <div>
+                        <div class="sp-master-title">Blind-Triage · Alle aktiven Fächer</div>
+                        <div class="sp-master-sub">${activeTotalCases} Fälle gemischt ohne Hinweis auf das Organsystem</div>
+                    </div>
+                    <button type="button"
+                            class="sp-master-cta"
+                            onclick="event.stopPropagation(); window.startSpecialty('__ALL_SUPER_FOLDERS__');">
+                        Starten
+                    </button>
+                </div>
+
+                <div class="sp-cards-grid">
+                    ${cardsHtml}
+                </div>
             </div>
         `;
     }
 
+    // Fallback-setLearningMode nur falls app.js keins bereitgestellt hat
+    function fallbackSetLearningMode(mode) {
+        const isSpecialty = mode === 'specialty';
+        const topicWrapper = document.getElementById('super-folders-wrapper') || document.getElementById('topic-grid');
+        const specialtyHub = document.getElementById('specialty-hub');
+
+        if (topicWrapper) topicWrapper.style.display = isSpecialty ? 'none' : 'flex';
+        if (specialtyHub) specialtyHub.style.display = isSpecialty ? 'block' : 'none';
+
+        document.getElementById('seg-topic')?.classList.toggle('active', !isSpecialty);
+        document.getElementById('seg-specialty')?.classList.toggle('active', isSpecialty);
+
+        if (isSpecialty) renderSpecialtyHub();
+    }
+
     // ============================================================================
-    // 7. GLOBAL-BINDING, LIVE DASHBOARD-FOLDER-EXPORT & OVERRIDE-SCHUTZ
+    // 7. GLOBAL-BINDING, LIVE DASHBOARD-FOLDER-EXPORT & KEYBOARD-SHORTCUT
     // ============================================================================
     function defineLiveDashboardFoldersProperty() {
         try {
@@ -899,8 +1444,15 @@
         window.onSpecialtyCompletionChange = onSpecialtyCompletionChange;
         window.closeRevealModal = closeRevealModal;
         window.revealDiagnosis = revealDiagnosis;
-        window.setLearningMode = setLearningMode;
+        renderSpecialtyHub._isWrappedWithSuperFilter = true;
         window.renderSpecialtyHub = renderSpecialtyHub;
+
+        // WICHTIG: app.js's setLearningMode NICHT überschreiben, damit currentLearningMode
+        // beim Zurückwechseln auf "Alle Themen-Ordner" sauber zurückgesetzt wird!
+        if (typeof window.setLearningMode !== 'function') {
+            window.setLearningMode = fallbackSetLearningMode;
+        }
+
         window.SpecialtyEngine = {
             start: (name) => startSpecialty(name),
             nextCase: () => nextSpecialtyCase()
@@ -910,15 +1462,21 @@
             getActiveSuperFoldersList,
             getSuperFolderForSubTopic,
             getMindmapFolderIdForSuperTitle,
-            openMindmaps: openMindmapsForSuperFolder
+            openMindmaps: openMindmapsForSuperFolder,
+            toggleFilter: toggleExcludedSuperFolder,
+            setAllFilters: setAllExcludedSuperFolders
         };
         defineLiveDashboardFoldersProperty();
     }
 
-    // Sofort binden
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && document.getElementById(MODAL_ID)) {
+            closeRevealModal();
+        }
+    });
+
     bindSpecialtyGlobals();
 
-    // Nach dem Laden von app.js erneut binden, damit Legacy-Funktionen nichts überschreiben
     document.addEventListener('DOMContentLoaded', () => {
         bindSpecialtyGlobals();
         ensureTopNewCaseButton();
