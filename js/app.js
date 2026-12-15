@@ -2327,10 +2327,16 @@ window.renameSuperFolder = function(oldTitle) {
             mapping[subFolder] = newTitle;
         }
     });
-
     if (typeof saveFolderSuperMapping === 'function') saveFolderSuperMapping(mapping);
-    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(10);
 
+    if (typeof getExcludedSpecialtySuperFolders === 'function' && typeof saveExcludedSpecialtySuperFolders === 'function') {
+        const excluded = getExcludedSpecialtySuperFolders();
+        if (excluded.includes(oldTitle)) {
+            saveExcludedSpecialtySuperFolders(excluded.map(s => (s === oldTitle ? newTitle : s)));
+        }
+    }
+
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(10);
     if (typeof renderDashboardCases === 'function') renderDashboardCases();
     if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
     if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
@@ -2361,11 +2367,14 @@ function removeCustomSuperFolder(superTitle) {
     });
     if (typeof saveFolderSuperMapping === 'function') saveFolderSuperMapping(mapping);
 
+    if (typeof getExcludedSpecialtySuperFolders === 'function' && typeof saveExcludedSpecialtySuperFolders === 'function') {
+        saveExcludedSpecialtySuperFolders(getExcludedSpecialtySuperFolders().filter(s => s !== superTitle));
+    }
+
     if (typeof superFolderStates !== 'undefined') superFolderStates['Allgemein'] = true;
     if (typeof bookshelfSuperFolderState !== 'undefined') bookshelfSuperFolderState['Allgemein'] = true;
 
     if (typeof window.triggerHaptic === 'function') window.triggerHaptic(12);
-
     if (typeof renderDashboardCases === 'function') renderDashboardCases();
     if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
     if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
@@ -2940,13 +2949,11 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
     if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
 };
 
-
 async function moveCaseToSuperFolder(caseId, targetSuperTitle) {
     if (!caseId || !targetSuperTitle) return;
-    const allCases = window.getRegisteredCases ? window.getRegisteredCases() : [
-        (typeof BUILTIN_DEMO_CASE !== 'undefined' ? BUILTIN_DEMO_CASE : null), 
-        ...getCustomCases()
-    ].filter(Boolean);
+    const allCases = window.getRegisteredCases
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getRawCustomCases()].filter(Boolean);
     const targetCase = allCases.find(c => (c.case_id || c.id) === caseId);
     if (!targetCase) return;
 
@@ -2979,55 +2986,72 @@ window.deleteCaseById = async function(caseId) {
         return;
     }
 
-    const allCases = window.getRegisteredCases ? window.getRegisteredCases() : [
-        (typeof BUILTIN_DEMO_CASE !== 'undefined' ? BUILTIN_DEMO_CASE : null), 
-        ...getCustomCases()
-    ].filter(Boolean);
-    
+    const allCases = window.getRegisteredCases
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getRawCustomCases()];
+
     const targetCase = allCases.find(c => (c.case_id || c.id) === caseId);
     const title = targetCase?.metadata?.title || targetCase?.title || caseId;
-    const isCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(caseId));
-    const isCurrentUserCreator = typeof CREATOR_EMAIL !== 'undefined' && window.currentSessionUser?.email?.toLowerCase() === CREATOR_EMAIL.toLowerCase();
+    const isPublicCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(caseId));
+    const isPrivateCloudCase = !!(window.privateCloudCaseIds && window.privateCloudCaseIds.has(caseId));
+    const isCurrentUserCreator = isCreatorUser();
 
-    const confirmMsg = isCloudCase
-        ? `Möchtest du den Fall „${title}“ entfernen?`
-        : `Möchtest du den lokalen Fall „${title}“ (${caseId}) wirklich löschen?\n\nDein Lernfortschritt für diesen Fall wird dabei ebenfalls zurückgesetzt.`;
+    const confirmMsg = isPublicCloudCase
+        ? `Möchtest du den Online-Fall „${title}“ für dich ausblenden?`
+        : `Möchtest du deinen Fall „${title}“ (${caseId}) wirklich löschen?\n\nDein Lernfortschritt für diesen Fall wird dabei ebenfalls zurückgesetzt.`;
 
     if (!window.confirm(confirmMsg)) return;
 
-    if (isCloudCase && isCurrentUserCreator) {
+    const sb = getActiveSupabaseClient();
+
+    if (isPublicCloudCase && isCurrentUserCreator) {
         const alsoUnpublish = window.confirm(
-            `Creator-Option: Dieser Fall ist in der Supabase-Cloud veröffentlicht.\n\nSoll „${title}“ AUCH komplett aus der Cloud für alle Geräte gelöscht werden?\n(Klicke „Abbrechen“, um ihn nur lokal auszublenden.)`
+            `Creator-Option: Dieser Fall ist in der Supabase-Cloud für alle veröffentlicht.\n\nSoll „${title}“ AUCH komplett aus der Online-Bibliothek für alle User gelöscht werden?\n(Klicke „Abbrechen“, um ihn nur für dich auszublenden.)`
         );
-        if (alsoUnpublish) {
-            const sb = typeof getActiveSupabaseClient === 'function' ? getActiveSupabaseClient() : null;
-            if (sb) {
-                try {
-                    const { error } = await sb.from('cases').delete().eq('case_id', caseId);
-                    if (error) throw error;
-                    if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
-                } catch (err) {
-                    console.error('Fehler beim Löschen aus der Cloud:', err);
-                    alert(`Cloud-Löschung fehlgeschlagen: ${err.message}`);
-                }
+        if (alsoUnpublish && sb) {
+            try {
+                const { error } = await sb.from('cases').delete().eq('case_id', caseId);
+                if (error) throw error;
+                if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
+            } catch (err) {
+                console.error('Fehler beim Löschen aus der Cloud:', err);
+                alert(`Cloud-Löschung fehlgeschlagen: ${err.message}`);
             }
         } else {
             addHiddenCloudCaseId(caseId);
         }
-    } else if (isCloudCase) {
+    } else if (isPublicCloudCase) {
         addHiddenCloudCaseId(caseId);
     }
 
-    let customCases = getCustomCases();
-    customCases = customCases.filter(c => (c.case_id || c.id) !== caseId);
-    localStorage.setItem('custom_cases', JSON.stringify(customCases));
+    // Eigenen privaten Cloud-Fall auch in medical_cases löschen (Sync über alle Geräte)
+    if (isPrivateCloudCase && sb && window.currentSessionUser?.id) {
+        try {
+            const { error } = await sb
+                .from('medical_cases')
+                .delete()
+                .eq('user_id', window.currentSessionUser.id)
+                .eq('case_id', caseId);
+            if (error) {
+                console.warn('Privates Cloud-Löschen fehlgeschlagen:', error.message);
+            } else if (window.privateCloudCaseIds instanceof Set) {
+                window.privateCloudCaseIds.delete(caseId);
+            }
+        } catch (err) {
+            console.warn('Fehler beim Löschen aus medical_cases:', err);
+        }
+    }
+
+    const customCases = getRawCustomCases().filter(c => (c.case_id || c.id) !== caseId);
+    saveRawCustomCases(customCases);
 
     if (typeof ProgressManager !== 'undefined' && ProgressManager && typeof ProgressManager.resetEntireCase === 'function') {
-        ProgressManager.resetIntrinsicCase ? ProgressManager.resetIntrinsicCase(caseId) : ProgressManager.resetEntireCase(caseId);
+        ProgressManager.resetEntireCase(caseId);
     }
 
     if (typeof activeCaseData !== 'undefined' && activeCaseData && (activeCaseData.case_id === caseId || activeCaseData.id === caseId)) {
         activeCaseData = null;
+        window.activeCaseData = null;
         const playerView = document.getElementById('player-view');
         if (playerView && playerView.style.display !== 'none') {
             if (typeof window.switchTab === 'function') window.switchTab('dashboard', document.querySelectorAll('.nav-item')[0]);
@@ -3039,17 +3063,24 @@ window.deleteCaseById = async function(caseId) {
     if (typeof renderDashboardCases === 'function') renderDashboardCases();
     if (typeof renderSubjectProgressDrawer === 'function') renderSubjectProgressDrawer();
     if (typeof window.renderSpecialtyHub === 'function') window.renderSpecialtyHub();
-    if (typeof window.SpacedRepetitionEngine !== 'undefined' && window.SpacedRepetitionEngine && typeof window.SpacedRepetitionEngine.renderDashboardWidget === 'function') {
+    if (window.SpacedRepetitionEngine && typeof window.SpacedRepetitionEngine.renderDashboardWidget === 'function') {
         const currentFilter = document.getElementById('sr-folder-filter')?.value || 'ALL';
         window.SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', currentFilter);
     }
     if (typeof pushFolderConfigToSupabase === 'function') pushFolderConfigToSupabase();
 };
+
 // ==========================================================================
 // 08. ALLGEMEINE UI-UTILS, NAVIGATION & SIDEBAR-RESIZER
 // ==========================================================================
+window.triggerHaptic = function(ms = 8) {
+    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+        try { navigator.vibrate(ms); } catch (_e) {}
+    }
+};
+
 window.toggleSidebar = function() {
-    const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar');
+    const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar');
     const overlay = document.querySelector('.sidebar-overlay');
 
     // Falls auf Mobile das rechte Statistik-Panel offen war, dieses zuerst schließen
@@ -3061,6 +3092,12 @@ window.toggleSidebar = function() {
             return;
         }
     }
+
+    if (sidebar) sidebar.classList.toggle('open');
+    const isAnyOpen = (sidebar && sidebar.classList.contains('open')) || document.body.classList.contains('bento-right-force-open');
+    if (overlay) overlay.classList.toggle('active', isAnyOpen);
+    window.triggerHaptic(6);
+};
 
     if (sidebar) sidebar.classList.toggle('open');
     const isAnyOpen = (sidebar && sidebar.classList.contains('open')) || document.body.classList.contains('bento-right-force-open');
@@ -3307,9 +3344,9 @@ function initSidebarResizer() {
 // ==========================================================================
 function initUserData() {
     if (!localStorage.getItem('user_xp')) localStorage.setItem('user_xp', '0');
-    let rawSkills = JSON.parse(localStorage.getItem('user_skills') || 'null');
+    const rawSkills = safeJsonParse(localStorage.getItem('user_skills'), null);
     if (!rawSkills || rawSkills.Diagnostics !== undefined) {
-        let cleaned = JSON.parse(JSON.stringify(defaultSkills));
+        const cleaned = JSON.parse(JSON.stringify(defaultSkills));
         if (rawSkills) {
             cleaned["Triage"].hits += (rawSkills.Triage?.hits || 0);
             cleaned["Triage"].total += (rawSkills.Triage?.total || 0);
@@ -3324,7 +3361,7 @@ function initUserData() {
     }
 
     try {
-        let customCases = JSON.parse(localStorage.getItem('custom_cases') || '[]');
+        const customCases = getRawCustomCases();
         if (window.MedicalDictionary && typeof window.MedicalDictionary.registerAllCases === 'function') {
             window.MedicalDictionary.registerAllCases([BUILTIN_DEMO_CASE, ...customCases]);
         }
@@ -3448,9 +3485,9 @@ function renderSkillsSidebar() {
     if (!container) return;
 
     const allCases = typeof window.getRegisteredCases === 'function'
-        ? window.getRegisteredCases()
-        : [BUILTIN_DEMO_CASE, ...getCustomCases()];
-    const solvedIds = JSON.parse(localStorage.getItem('solved_cases') || '[]');
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getCustomCases({ ignoreSpecialtyFilter: true })];
+    const solvedIds = safeJsonParse(localStorage.getItem('solved_cases'), []);
 
     const statsMap = {};
 
@@ -3465,13 +3502,12 @@ function renderSkillsSidebar() {
             statsMap[superTitle].total += 1;
 
             const isSolved = solvedIds.includes(c.case_id);
-            const savedState = ProgressManager.getCaseProgress(c.case_id);
-            const inProgress = !isSolved && savedState && Object.keys(savedState).filter(k => k !== 'updatedAt').length > 0;
+            const inProgress = isCaseInProgress(c.case_id, isSolved);
             if (isSolved) statsMap[superTitle].solved += 1;
             else if (inProgress) statsMap[superTitle].active += 1;
         });
     } else {
-        const savedOrder = JSON.parse(localStorage.getItem('medcheck_folder_order') || '[]');
+        const savedOrder = safeJsonParse(localStorage.getItem('medcheck_folder_order'), []);
         savedOrder.forEach(fName => {
             if (fName && fName.trim()) {
                 statsMap[fName.trim()] = { total: 0, solved: 0, active: 0, isSuper: false };
@@ -3484,8 +3520,7 @@ function renderSkillsSidebar() {
             statsMap[folder].total += 1;
 
             const isSolved = solvedIds.includes(c.case_id);
-            const savedState = ProgressManager.getCaseProgress(c.case_id);
-            const inProgress = !isSolved && savedState && Object.keys(savedState).filter(k => k !== 'updatedAt').length > 0;
+            const inProgress = isCaseInProgress(c.case_id, isSolved);
             if (isSolved) statsMap[folder].solved += 1;
             else if (inProgress) statsMap[folder].active += 1;
         });
@@ -3506,7 +3541,7 @@ function renderSkillsSidebar() {
             const solvedPct = data.total > 0 ? Math.round((data.solved / data.total) * 100) : 0;
             const activePct = data.total > 0 ? Math.round((data.active / data.total) * 100) : 0;
             const isComplete = data.total > 0 && data.solved === data.total;
-            const safeJsName = escapeHtml(folderName).replace(/'/g, "\\'");
+            const safeJsName = escapeJsAttr(folderName);
             const parsedLabel = formatClinicalFolderLabel(folderName);
 
             return `
@@ -3541,6 +3576,7 @@ function renderSkillsSidebar() {
         </div>
     `;
 }
+
 // ==========================================================================
 // 10. DASHBOARD ECHTZEIT-SUCHE & DEEP-INDEXING ENGINE
 // ==========================================================================
@@ -3617,8 +3653,7 @@ window.clearDashboardSearch = function(keepClosed = false) {
 
 function evaluateCaseSearchMatch(caseObj, queryLower, statusFilter, solvedList) {
     const isSolved = solvedList.includes(caseObj.case_id);
-    const savedState = ProgressManager.getCaseProgress(caseObj.case_id);
-    const inProgress = !isSolved && savedState && Object.keys(savedState).length > 0;
+    const inProgress = isCaseInProgress(caseObj.case_id, isSolved);
 
     if (statusFilter === 'solved' && !isSolved) return { matches: false, reason: null };
     if (statusFilter === 'progress' && !inProgress) return { matches: false, reason: null };
@@ -3782,10 +3817,10 @@ function computeCaseTelemetry(caseObj, isSolved, savedState) {
     };
 }
 function renderDashboardCases() {
-   initCustomSuperFoldersState();
+    initCustomSuperFoldersState();
     ensureBookshelfHeaderButtons();
 
-    const solved = JSON.parse(localStorage.getItem('solved_cases') || '[]');
+    const solved = safeJsonParse(localStorage.getItem('solved_cases'), []);
 
     let wrapper = document.getElementById('super-folders-wrapper');
     if (!wrapper) {
@@ -3799,7 +3834,6 @@ function renderDashboardCases() {
     }
     if (!wrapper) return;
 
-    // Respektiert Overrides & Hidden-Flags auch für BUILTIN_DEMO_CASE und ignoriert Specialty-Filter auf dem Dashboard
     const allCases = window.getRegisteredCases({ ignoreSpecialtyFilter: true });
 
     const queryLower = dashboardSearchQuery.toLowerCase();
@@ -3807,7 +3841,7 @@ function renderDashboardCases() {
     const caseMatchMap = {};
     let totalMatchedCasesCount = 0;
 
-    const savedSubOrder = JSON.parse(localStorage.getItem('medcheck_folder_order') || '[]');
+    const savedSubOrder = safeJsonParse(localStorage.getItem('medcheck_folder_order'), []);
     const grouped = {};
     savedSubOrder.forEach(folderName => {
         if (folderName && folderName.trim()) {
@@ -3829,9 +3863,7 @@ function renderDashboardCases() {
 
     const statsEl = document.getElementById('dashboard-search-stats');
     if (statsEl) {
-        statsEl.textContent = isFilteringActive
-            ? `${totalMatchedCasesCount} ${totalMatchedCasesCount === 1 ? 'Treffer' : 'Treffer'}`
-            : '';
+        statsEl.textContent = isFilteringActive ? `${totalMatchedCasesCount} Treffer` : '';
     }
 
     const orderedSuperTitles = getSuperFolderOrder();
@@ -3849,10 +3881,10 @@ function renderDashboardCases() {
         superFolders[targetSuper].push(cat);
     });
 
-    const isCurrentUserCreator = window.currentSessionUser?.email?.toLowerCase() === CREATOR_EMAIL.toLowerCase();
+    const isCurrentUserCreator = isCreatorUser();
 
     let superFoldersHtml = '';
-    const subFolderOrderList = JSON.parse(localStorage.getItem('medcheck_folder_order') || '[]');
+    const subFolderOrderList = safeJsonParse(localStorage.getItem('medcheck_folder_order'), []);
     let renderedSuperCount = 0;
 
     Object.entries(superFolders).forEach(([superTitle, categories], superIdx) => {
@@ -3876,7 +3908,7 @@ function renderDashboardCases() {
             categoriesHtml = `
                 <div class="empty-superfolder-hint">
                     <span>Ordner leer</span>
-                    <button type="button" class="ghost-tool-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapeHtml(superTitle).replace(/'/g, "\\'")}')">+ Unterordner</button>
+                    <button type="button" class="ghost-tool-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapeJsAttr(superTitle)}')">+ Unterordner</button>
                 </div>`;
         } else {
             categories.sort((a, b) => {
@@ -3893,60 +3925,62 @@ function renderDashboardCases() {
                 const solvedCount = cases.filter(c => solved.includes(c.case_id)).length;
                 const isExpanded = isFilteringActive ? true : !!openFolders[category];
 
-               const cardsHtml = cases.length === 0
-    ? `<div class="empty-subfolder-hint">Noch keine Fälle (Fallkarte per Drag & Drop hierher ziehen).</div>`
-    : cases.map(c => {
-        const isSolved = solved.includes(c.case_id);
-        const savedState = ProgressManager.getCaseProgress(c.case_id);
-        const inProgress = !isSolved && savedState && Object.keys(savedState).length > 0;
-        const isCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(c.case_id));
-        const matchReason = caseMatchMap[c.case_id];
-        const telemetry = computeCaseTelemetry(c, isSolved, savedState);
+                const cardsHtml = cases.length === 0
+                    ? `<div class="empty-subfolder-hint">Noch keine Fälle (Fallkarte per Drag & Drop hierher ziehen).</div>`
+                    : cases.map(c => {
+                        const isSolved = solved.includes(c.case_id);
+                        const savedState = ProgressManager.getCaseProgress(c.case_id);
+                        const inProgress = isCaseInProgress(c.case_id, isSolved);
+                        const isPublicCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(c.case_id));
+                        const isPrivateCloudCase = !!(window.privateCloudCaseIds && window.privateCloudCaseIds.has(c.case_id));
+                        const sourceLabel = isPublicCloudCase ? 'Online' : (isPrivateCloudCase ? 'Privat (Cloud)' : 'Lokal');
+                        const matchReason = caseMatchMap[c.case_id];
+                        const telemetry = computeCaseTelemetry(c, isSolved, savedState);
 
-        const statusClass = isSolved ? 'status-solved' : (inProgress ? 'status-progress' : 'status-open');
-        const statusLabel = isSolved ? 'Gelöst' : (inProgress ? 'In Arbeit' : 'Offen');
+                        const statusClass = isSolved ? 'status-solved' : (inProgress ? 'status-progress' : 'status-open');
+                        const statusLabel = isSolved ? 'Gelöst' : (inProgress ? 'In Arbeit' : 'Offen');
 
-        const deleteBtn = c.case_id === BUILTIN_DEMO_CASE.case_id
-            ? ''
-            : `<button type="button" class="delete-case-btn" aria-label="Fall löschen" title="Fall lokal entfernen">${MedIcons.trash}</button>`;
+                        const deleteBtn = c.case_id === BUILTIN_DEMO_CASE.case_id
+                            ? ''
+                            : `<button type="button" class="delete-case-btn" aria-label="Fall löschen" title="Fall entfernen">${MedIcons.trash}</button>`;
 
-        const unpublishBtn = (isCurrentUserCreator && isCloudCase)
-            ? `<button type="button" class="unpublish-case-btn" data-unpublish-id="${encodeURIComponent(c.case_id)}" title="Aus Cloud entfernen">${MedIcons.cloudOff}</button>`
-            : '';
+                        const unpublishBtn = (isCurrentUserCreator && isPublicCloudCase)
+                            ? `<button type="button" class="unpublish-case-btn" data-unpublish-id="${encodeURIComponent(c.case_id)}" title="Aus Online-Bibliothek entfernen">${MedIcons.cloudOff}</button>`
+                            : '';
 
-        const matchBadgeHtml = (queryLower && matchReason && matchReason !== 'Falltitel')
-            ? `<div class="case-search-match-pill">🎯 ${escapeHtml(matchReason)}</div>`
-            : '';
+                        const matchBadgeHtml = (queryLower && matchReason && matchReason !== 'Falltitel')
+                            ? `<div class="case-search-match-pill">🎯 ${escapeHtml(matchReason)}</div>`
+                            : '';
 
-        return `
-        <div class="case-card ${inProgress ? 'in-progress' : ''} ${isSolved ? 'is-solved-card' : ''}" 
-             draggable="true" 
-             data-case-id="${encodeURIComponent(c.case_id)}" 
-             role="button" 
-             tabindex="0">
+                        return `
+                        <div class="case-card ${inProgress ? 'in-progress' : ''} ${isSolved ? 'is-solved-card' : ''}" 
+                             draggable="true" 
+                             data-case-id="${encodeURIComponent(c.case_id)}" 
+                             role="button" 
+                             tabindex="0">
 
-            <div class="case-card-top">
-                <span class="case-status-pill ${statusClass}">
-                    <span class="status-dot"></span>${statusLabel}
-                </span>
-                <div class="case-card-actions">
-                    ${unpublishBtn}
-                    ${deleteBtn}
-                </div>
-            </div>
+                            <div class="case-card-top">
+                                <span class="case-status-pill ${statusClass}">
+                                    <span class="status-dot"></span>${statusLabel}
+                                </span>
+                                <div class="case-card-actions">
+                                    ${unpublishBtn}
+                                    ${deleteBtn}
+                                </div>
+                            </div>
 
-            <h3>${highlightSearchTerm(c.metadata?.title || c.case_id, dashboardSearchQuery)}</h3>
-            ${matchBadgeHtml}
-            ${telemetry.html}
+                            <h3>${highlightSearchTerm(c.metadata?.title || c.case_id, dashboardSearchQuery)}</h3>
+                            ${matchBadgeHtml}
+                            ${telemetry.html}
 
-            <div class="case-card-footer">
-                <span class="case-meta-source-pill">${isCloudCase ? 'Cloud' : 'Lokal'} · ${telemetry.completedCount}/${telemetry.totalCount} Module</span>
-                <span class="case-meta-xp">+${c.metadata?.xp_reward || 900} XP</span>
-            </div>
-        </div>`;
-    }).join('');
+                            <div class="case-card-footer">
+                                <span class="case-meta-source-pill">${sourceLabel} · ${telemetry.completedCount}/${telemetry.totalCount} Module</span>
+                                <span class="case-meta-xp">+${c.metadata?.xp_reward || 900} XP</span>
+                            </div>
+                        </div>`;
+                    }).join('');
 
-                const escapedCatJs = escapeHtml(category).replace(/'/g, "\\'");
+                const escapedCatJs = escapeJsAttr(category);
 
                 return `
                     <div class="category-folder" draggable="true" data-category="${encodeURIComponent(category)}" data-super="${encodeURIComponent(superTitle)}" id="dashboard-folder-${superIdx}-${catIdx}">
@@ -3957,11 +3991,11 @@ function renderDashboardCases() {
                                 <span class="category-name-text">${highlightSearchTerm(category, dashboardSearchQuery)}</span>
                             </div>
                             <div class="category-header-right">
-                               <div class="folder-hover-tools">
-    <button type="button" class="folder-action-btn move-btn" onclick="event.stopPropagation(); promptMoveFolderToSuperFolder('${escapedCatJs}')" title="In anderen Überordner verschieben">${MedIcons.move}</button>
-    <button type="button" class="folder-action-btn edit-btn" onclick="event.stopPropagation(); window.promptRenameSubfolder('${escapedCatJs}')" title="Umbenennen">${MedIcons.edit}</button>
-    <button type="button" class="folder-action-btn delete-folder-btn" onclick="event.stopPropagation(); deleteFolder('${escapedCatJs}', ${cases.length});" title="Löschen">${MedIcons.trash}</button>
-</div>
+                                <div class="folder-hover-tools">
+                                    <button type="button" class="folder-action-btn move-btn" onclick="event.stopPropagation(); promptMoveFolderToSuperFolder('${escapedCatJs}')" title="In anderen Überordner verschieben">${MedIcons.move}</button>
+                                    <button type="button" class="folder-action-btn edit-btn" onclick="event.stopPropagation(); window.promptRenameSubfolder('${escapedCatJs}')" title="Umbenennen">${MedIcons.edit}</button>
+                                    <button type="button" class="folder-action-btn delete-folder-btn" onclick="event.stopPropagation(); deleteFolder('${escapedCatJs}', ${cases.length});" title="Löschen">${MedIcons.trash}</button>
+                                </div>
                                 <span class="category-badge">${solvedCount}/${cases.length}</span>
                             </div>
                         </div>
@@ -3970,7 +4004,7 @@ function renderDashboardCases() {
             }).join('');
         }
 
-        const escapedSuperJs = escapeHtml(superTitle).replace(/'/g, "\\'");
+        const escapedSuperJs = escapeJsAttr(superTitle);
         const superEditControls = !isProtectedDefault
             ? `
                 <button type="button" class="folder-action-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapedSuperJs}')" title="Neuer Unterordner">+</button>
@@ -4696,7 +4730,6 @@ function applySpecialtyFilters(caseData) {
 window.applySpecialtyFilters = applySpecialtyFilters;
 
 window.loadCaseById = function(caseId, opts = {}) {
-    // Falls der Creator-Editor noch offen war, beim Fallwechsel sauber schließen
     if (window.CaseEditorModule && window.CaseEditorModule.isEditing()) {
         window.CaseEditorModule.close(true);
     }
@@ -4707,11 +4740,11 @@ window.loadCaseById = function(caseId, opts = {}) {
     const specialtyMode = !!opts.specialty || !!window.isSpecialtyBlindMode;
     window.isSpecialtyBlindMode = specialtyMode;
 
- let targetCase = opts.overrideCase || window.getRegisteredCases({ ignoreSpecialtyFilter: !specialtyMode }).find(c => c.case_id === caseId);
+    const targetCase = opts.overrideCase || window.getRegisteredCases({ ignoreSpecialtyFilter: !specialtyMode }).find(c => c.case_id === caseId);
 
-    if (!targetCase) { 
-        alert("Fall nicht gefunden!"); 
-        return; 
+    if (!targetCase) {
+        alert("Fall nicht gefunden!");
+        return;
     }
 
     if (opts.resetForReview) {
@@ -4719,7 +4752,7 @@ window.loadCaseById = function(caseId, opts = {}) {
     }
 
     activeCaseData = JSON.parse(JSON.stringify(targetCase));
-    window.activeCaseData = activeCaseData; // Garantiert konsistenten Zugriff für Module (cornell.js, case-editor.js)
+    window.activeCaseData = activeCaseData;
     if (specialtyMode) applySpecialtyFilters(activeCaseData);
     const saved = (specialtyMode || opts.resetForReview) ? {} : (ProgressManager.getCaseProgress(caseId) || {});
 
@@ -4731,6 +4764,8 @@ window.loadCaseById = function(caseId, opts = {}) {
     totalStepsCount = activeCaseData.timeline.length;
     clearedStepsCount = saved.audit?.clearedStepsCount || 0;
     selectedSynapses = [];
+    flashcardsSolved = true;
+    window.flashcardsSolved = true;
 
     const badgeAudit = document.getElementById('badge-mode-audit');
     if (badgeAudit) {
@@ -4739,10 +4774,10 @@ window.loadCaseById = function(caseId, opts = {}) {
     }
 
     const tasks = activeCaseData.extra_tasks || {};
-    
-    const show = (id, on) => { 
-        const el = document.getElementById(id); 
-        if (el) el.style.display = on ? 'inline-flex' : 'none'; 
+
+    const show = (id, on) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = on ? 'inline-flex' : 'none';
     };
 
     const hasSyn = !!(tasks.synapses_matrix && tasks.synapses_matrix.variables?.length && tasks.synapses_matrix.diseases?.length);
@@ -4780,7 +4815,7 @@ window.loadCaseById = function(caseId, opts = {}) {
     }
 
     const safely = (label, fn) => {
-        try { if (typeof fn === 'function') fn(); } 
+        try { if (typeof fn === 'function') fn(); }
         catch (err) { console.error(`Fehler bei Modul '${label}':`, err); }
     };
 
@@ -4794,12 +4829,12 @@ window.loadCaseById = function(caseId, opts = {}) {
     safely('Flashcards', window.renderFlashcards);
 
     if (specialtyMode && window.doctordleGame) window.doctordleGame.currentCaseId = null;
-    
+
     window.switchTab('player', document.getElementById('nav-player'));
-    
+
     const initialMode = opts.startMode || (specialtyMode ? 'audit' : 'overview');
     window.switchPlayerMode(initialMode);
-    
+
     const mainWrapper = document.querySelector('.main-wrapper');
     if (mainWrapper) mainWrapper.scrollTop = 0;
 
@@ -4807,6 +4842,7 @@ window.loadCaseById = function(caseId, opts = {}) {
         window.checkFinalCompletion();
     }
 };
+
 window.applyUpdatedCaseToPlayer = function(updatedCase, targetTab = 'overview') {
     if (!updatedCase || !updatedCase.case_id) return;
     window.loadCaseById(updatedCase.case_id, {
@@ -5245,15 +5281,15 @@ function renderSubjectProgressDrawer() {
     const listEl = document.getElementById('dynamic-subjects-list');
     if (!listEl) return;
 
-    const solvedIds = JSON.parse(localStorage.getItem('solved_cases') || '[]');
+    const solvedIds = safeJsonParse(localStorage.getItem('solved_cases'), []);
     const superStats = {};
     getSuperFolderOrder().forEach(name => {
         superStats[name] = { total: 0, solved: 0 };
     });
 
     const allAvailableCases = typeof window.getRegisteredCases === 'function'
-        ? window.getRegisteredCases()
-        : [BUILTIN_DEMO_CASE, ...getCustomCases()];
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getCustomCases({ ignoreSpecialtyFilter: true })];
 
     allAvailableCases.forEach(c => {
         const rawCategory = (c.folder_name || c.metadata?.medical_field || c.medical_field || 'Allgemein').trim();
@@ -5282,9 +5318,10 @@ function renderSubjectProgressDrawer() {
     listEl.innerHTML = entries.map(([folderName, stats]) => {
         const pct = stats.total > 0 ? Math.round((stats.solved / stats.total) * 100) : 0;
         const colorClass = getSubjectColorClass(pct);
+        const safeFolderJs = escapeJsAttr(folderName);
 
         return `
-            <div class="subject-item" style="cursor: pointer; background: rgba(15, 23, 42, 0.6); border: 1px solid var(--card-border); border-radius: 10px; padding: 10px 12px;" onclick="window.toggleSubjectProgressModal(false); if(typeof window.selectSrFolder === 'function') window.selectSrFolder('${folderName.replace(/'/g, "\\'")}')" title="Klicken, um Spaced Repetition auf '${escapeHtml(folderName)}' zu filtern">
+            <div class="subject-item" style="cursor: pointer; background: rgba(15, 23, 42, 0.6); border: 1px solid var(--card-border); border-radius: 10px; padding: 10px 12px;" onclick="window.toggleSubjectProgressModal(false); if(typeof window.selectSrFolder === 'function') window.selectSrFolder('${safeFolderJs}')" title="Klicken, um Spaced Repetition auf '${escapeHtml(folderName)}' zu filtern">
                 <div class="subject-item-top" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                     <span class="subject-item-name" style="font-size:0.82rem; font-weight:700; color:var(--text-main);">📁 ${escapeHtml(folderName)}</span>
                     <span class="subject-item-stats" style="font-family:'JetBrains Mono', monospace; font-size:0.75rem; color:var(--accent-blue); font-weight:700;">${pct}% (${stats.solved}/${stats.total})</span>
@@ -5731,7 +5768,6 @@ window.validateAndSaveCustomCase = function() {
         parsed.folder_name = document.getElementById('case-folder-input')?.value.trim()
                              || resolveCaseFolderName(parsed);
 
-        // Falls Fall-ID oder Ordner früher einmal gelöscht/ausgeblendet wurden, sauber reaktivieren
         unmarkFolderAsDeleted(parsed.folder_name);
         removeHiddenCloudCaseId(parsed.case_id);
         setCaseFolderOverride(parsed.case_id, parsed.folder_name);
@@ -5753,9 +5789,9 @@ window.validateAndSaveCustomCase = function() {
         if (window.Cloud && window.Cloud.isLoggedIn()) {
             window.Cloud.saveCloudCase(parsed)
                 .then(() => {
-                    if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.add(parsed.case_id);
+                    if (window.privateCloudCaseIds instanceof Set) window.privateCloudCaseIds.add(parsed.case_id);
                     renderDashboardCases();
-                    showForgeFeedback('feedback-success', `<strong>Korrekt!</strong> Fall "${parsed.case_id}" lokal und online gespeichert.`);
+                    showForgeFeedback('feedback-success', `<strong>Korrekt!</strong> Fall "${parsed.case_id}" lokal und in deiner privaten Cloud gespeichert.`);
                 })
                 .catch(cloudErr => showForgeFeedback('feedback-error', `Fall lokal gespeichert, aber Online-Speicherung fehlgeschlagen: ${cloudErr.message}`));
         }
@@ -5763,6 +5799,7 @@ window.validateAndSaveCustomCase = function() {
         showForgeFeedback('feedback-error', `Validierungsfehler: ${err.message}`);
     }
 };
+
 // ==========================================================================
 // 14. LERN-DEPOT (KNOWLEDGE VAULT) & KI-PRÜFUNGS-GENERATOR
 // ==========================================================================
@@ -5882,7 +5919,7 @@ function initOverviewSelectionListener() {
         const selection = window.getSelection();
         const selectedText = selection ? selection.toString().trim() : '';
 
-        if (selectedText.length < 5 || !overviewPane.contains(selection.anchorNode)) {
+        if (!selection || selection.rangeCount === 0 || selectedText.length < 5 || !overviewPane.contains(selection.anchorNode)) {
             popover.classList.add('hidden');
             pendingSelectionData = null;
             return;
@@ -5961,7 +5998,6 @@ async function addManualDepotEntry() {
     input.value = '';
     renderDepotView();
 }
-
 async function createDepotEntry(entryData) {
     const items = getLocalDepot();
 
@@ -5972,7 +6008,7 @@ async function createDepotEntry(entryData) {
     }
 
     const newItem = {
-        id: (typeof crypto !== 'undefined' && crypto.randomUUID) ? crypto.randomUUID() : 'dep_' + Date.now(),
+        id: generateUuidV4(),
         case_id: entryData.case_id,
         case_title: entryData.case_title,
         category: entryData.category || 'Allgemein',
@@ -6148,7 +6184,7 @@ function renderDepotView() {
     }
 
     container.innerHTML = filtered.map(item => {
-        const safeIdJs = escapeDepotHtml(String(item.id || '')).replace(/'/g, "\\'");
+        const safeIdJs = escapeJsAttr(item.id || '');
         return `
         <div class="depot-card ${item.is_mastered ? 'is-mastered' : ''}">
             <div>
@@ -6347,7 +6383,7 @@ function evaluateDepotQuizAnswer(qIdx, selectedOptIdx) {
 
     const fbEl = document.getElementById(`depot-q-fb-${qIdx}`);
     if (fbEl) {
-        const safeDepotIdJs = escapeHtml(String(q.source_depot_id || '')).replace(/'/g, "\\'");
+        const safeDepotIdJs = escapeJsAttr(q.source_depot_id || '');
         fbEl.style.display = 'block';
         fbEl.innerHTML = `
             <div style="font-weight: 700; color: ${isCorrect ? 'var(--color-symptom)' : 'var(--color-risk)'}; margin-bottom: 4px;">
@@ -6693,7 +6729,7 @@ async function handleCaseFiles(files) {
         await loadCasesFromDatabase();
     }
 }
-window.CaseEditorModule?.syncCreatorButtonVisibility();
+
 // Einheitlich auf HIDDEN_CLOUD_CASES_KEY (keine 3 divergierenden Keys mehr!)
 function unhideCloudCaseLocally(caseId) {
     if (!caseId) return;
@@ -6747,6 +6783,7 @@ async function deleteCaseCompletely(caseId, options = {}) {
     if (!caseId) return;
 
     const isCloudCase = window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(caseId);
+    const isPrivateCloudCase = window.privateCloudCaseIds instanceof Set && window.privateCloudCaseIds.has(caseId);
     const isCreator = isCreatorUser();
 
     if (!options.skipConfirm) {
@@ -6757,29 +6794,42 @@ async function deleteCaseCompletely(caseId, options = {}) {
         if (!window.confirm(msg)) return;
     }
 
+    const sb = getActiveSupabaseClient();
     const shouldDeleteCloud = options.alsoDeleteFromCloud !== undefined
         ? options.alsoDeleteFromCloud
         : (isCloudCase && isCreator);
 
-    if (shouldDeleteCloud) {
-        const sb = getActiveSupabaseClient();
-        if (sb) {
-            try {
-                const { error } = await sb
-                    .from('cases')
-                    .delete()
-                    .eq('case_id', caseId);
+    if (shouldDeleteCloud && sb) {
+        try {
+            const { error } = await sb
+                .from('cases')
+                .delete()
+                .eq('case_id', caseId);
 
-                if (error) console.warn('Cloud-Löschung fehlgeschlagen:', error.message);
-                if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
-            } catch (err) {
-                console.warn('Fehler beim Löschen aus Supabase:', err);
-            }
+            if (error) console.warn('Cloud-Löschung fehlgeschlagen:', error.message);
+            if (window.cloudCaseIds instanceof Set) window.cloudCaseIds.delete(caseId);
+        } catch (err) {
+            console.warn('Fehler beim Löschen aus Supabase:', err);
         }
     }
 
-    // Einheitliche Blacklist-Funktion aus Abschnitt 06 verwenden
-    addHiddenCloudCaseId(caseId);
+    if (isPrivateCloudCase && sb && window.currentSessionUser?.id) {
+        try {
+            const { error } = await sb
+                .from('medical_cases')
+                .delete()
+                .eq('user_id', window.currentSessionUser.id)
+                .eq('case_id', caseId);
+            if (error) console.warn('Privates Cloud-Löschen fehlgeschlagen:', error.message);
+            else window.privateCloudCaseIds.delete(caseId);
+        } catch (err) {
+            console.warn('Fehler beim Löschen aus medical_cases:', err);
+        }
+    }
+
+    if (isCloudCase) {
+        addHiddenCloudCaseId(caseId);
+    }
 
     const filteredCases = getRawCustomCases().filter(c => (c.case_id || c.id) !== caseId);
     saveRawCustomCases(filteredCases);
@@ -7078,13 +7128,21 @@ document.addEventListener('visibilitychange', () => {
         }
     }
 });
+
+window.addEventListener('online', () => {
+    const now = Date.now();
+    if (now - lastVisibilitySyncAt > 5000) {
+        lastVisibilitySyncAt = now;
+        loadCasesFromDatabase();
+    }
+});
 // ==========================================================================
 // 16. MOBILE CHALLENGE-PICKER, AUTO-SCROLL & EDITORIAL UX ENGINE
 // ==========================================================================
 (function initMobileChallengePicker() {
     function syncMobileChallengePicker() {
         const navBar = document.querySelector('.challenge-nav-bar');
-        if (!navBar) return;
+        if (!navBar || !navBar.parentElement) return;
 
         let mobileWrapper = document.getElementById('mc-mobile-picker-wrap');
         if (!mobileWrapper) {
@@ -7106,7 +7164,7 @@ document.addEventListener('visibilitychange', () => {
             if (b) b.remove();
             const label = clone.innerText.trim();
             const selected = (mode === currentActiveChallenge) ? 'selected' : '';
-            return `<option value="${mode}" ${selected}>${label}${badgeText ? ' (' + badgeText + ')' : ''}</option>`;
+            return `<option value="${escapeHtml(mode)}" ${selected}>${escapeHtml(label)}${badgeText ? ' (' + escapeHtml(badgeText) + ')' : ''}</option>`;
         }).join('');
 
         mobileWrapper.innerHTML = `
@@ -7133,7 +7191,7 @@ document.addEventListener('visibilitychange', () => {
 
             fabContainer.innerHTML = `
                 <div class="landscape-fab-menu" id="landscape-fab-menu"></div>
-                <button class="landscape-fab-btn" id="landscape-fab-btn" title="Menü öffnen">+</button>
+                <button type="button" class="landscape-fab-btn" id="landscape-fab-btn" title="Menü öffnen">+</button>
             `;
             document.body.appendChild(fabContainer);
 
@@ -7164,13 +7222,9 @@ document.addEventListener('visibilitychange', () => {
                 if (b) b.remove();
                 const label = clone.innerText.trim();
                 const isActive = (mode === currentActiveChallenge) ? 'active' : '';
+                const safeModeJs = escapeJsAttr(mode);
 
-                return `<button class="${isActive}" onclick="
-                    window.triggerHaptic(5);
-                    window.switchPlayerMode('${mode}'); 
-                    document.getElementById('landscape-fab-menu').classList.remove('open'); 
-                    document.getElementById('landscape-fab-btn').classList.remove('active');
-                ">${label}</button>`;
+                return `<button type="button" class="${isActive}" onclick="window.triggerHaptic(5); window.switchPlayerMode('${safeModeJs}'); document.getElementById('landscape-fab-menu')?.classList.remove('open'); document.getElementById('landscape-fab-btn')?.classList.remove('active');">${escapeHtml(label)}</button>`;
             }).join('');
         }
     }
@@ -7202,13 +7256,13 @@ document.addEventListener('visibilitychange', () => {
     window.syncMobileChallengePicker = syncMobileChallengePicker;
 })();
 
-// Drag & Drop Auto-Scroll Engine V4.0 (Edge-Hold-Safe, Multi-Container & Zero-Mouse-Leak)
+// Drag & Drop Auto-Scroll Engine V4.1 (Text-Node-Safe & Multi-Container)
 (function initDragAutoScroll() {
-    const EDGE_ZONE = 105; // Pixel-Zone am oberen/unteren Rand
-    const MAX_SPEED = 26;  // Maximale Scroll-Geschwindigkeit pro Frame
+    const EDGE_ZONE = 105;
+    const MAX_SPEED = 26;
 
     let isNativeDragging = false;
-    let activeDragOrigin = null; // 'bookshelf' | 'studio' | 'main'
+    let activeDragOrigin = null;
     let mouseY = -1;
     let mouseX = -1;
     let animFrame = null;
@@ -7243,10 +7297,8 @@ document.addEventListener('visibilitychange', () => {
 
     window.stopMedCheckAutoScroll = stopDrag;
 
-    // Berechnet die Scroll-Geschwindigkeit (auch wenn der Cursor ÜBER den Rand hinausgezogen wird!)
     function calcEdgeDelta(cursorY, topEdge, bottomEdge, zoneSize, maxSpeed) {
         if (cursorY < topEdge + zoneSize) {
-            // Je weiter über den oberen Rand hinaus, desto näher an 1.0 (Vollgas)
             const distIntoZone = (topEdge + zoneSize) - cursorY;
             const factor = Math.min(1, Math.max(0.15, distIntoZone / zoneSize));
             return -Math.ceil((factor * factor) * maxSpeed);
@@ -7260,7 +7312,6 @@ document.addEventListener('visibilitychange', () => {
     }
 
     function scrollLoop() {
-        // Sicherheits-Check: Läuft überhaupt noch ein Drag-Vorgang?
         if (!hasActiveInternalDragState()) {
             stopDrag();
             return;
@@ -7270,7 +7321,6 @@ document.addEventListener('visibilitychange', () => {
             const vh = window.innerHeight;
             let didScroll = false;
 
-            // 1. PRIORITÄT: Fullscreen Bookshelf Studio (#bs-studio-board), falls geöffnet
             const studioModal = document.getElementById('bookshelf-fullscreen-modal');
             const studioBoard = document.getElementById('bs-studio-board');
             if (studioModal && !studioModal.classList.contains('hidden') && studioBoard) {
@@ -7282,7 +7332,6 @@ document.addEventListener('visibilitychange', () => {
                 }
             }
 
-            // 2. PRIORITÄT: Linke Sidebar Bookshelf (#bookshelf-container), auch wenn man ÜBER den Container hinauszieht
             if (!didScroll) {
                 const bookshelf = document.getElementById('bookshelf-container');
                 const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar');
@@ -7294,19 +7343,14 @@ document.addEventListener('visibilitychange', () => {
                     if (isCursorInSidebarColumn && sbRect.right > 0) {
                         const delta = calcEdgeDelta(mouseY, bsRect.top, bsRect.bottom, 75, 20);
                         if (delta !== 0) {
-                            if (bookshelf.scrollHeight > bookshelf.clientHeight) {
-                                bookshelf.scrollTop += delta;
-                            }
-                            if (sidebar.scrollHeight > sidebar.clientHeight) {
-                                sidebar.scrollTop += delta;
-                            }
+                            if (bookshelf.scrollHeight > bookshelf.clientHeight) bookshelf.scrollTop += delta;
+                            if (sidebar.scrollHeight > sidebar.clientHeight) sidebar.scrollTop += delta;
                             didScroll = true;
                         }
                     }
                 }
             }
 
-            // 3. PRIORITÄT: Haupt-Workspace (.main-wrapper)
             if (!didScroll) {
                 const mainWrapper = document.querySelector('.main-wrapper');
                 const container = (mainWrapper && mainWrapper.scrollHeight > mainWrapper.clientHeight)
@@ -7327,8 +7371,10 @@ document.addEventListener('visibilitychange', () => {
         animFrame = requestAnimationFrame(scrollLoop);
     }
 
-    // Startet NUR bei echtem Drag-Start eines Elements
     window.addEventListener('dragstart', (e) => {
+        if (!e.target || typeof e.target.closest !== 'function' || !e.target.closest('[draggable="true"]')) {
+            return;
+        }
         isNativeDragging = true;
         mouseY = e.clientY;
         mouseX = e.clientX;
@@ -7344,14 +7390,12 @@ document.addEventListener('visibilitychange', () => {
         if (!animFrame) animFrame = requestAnimationFrame(scrollLoop);
     }, { capture: true, passive: true });
 
-    // Aktualisiert die Koordinaten während des Ziehens (und erlaubt Ziehen bis über den Fensterrand)
     window.addEventListener('dragover', (e) => {
         if (!isNativeDragging && e.dataTransfer?.types?.includes('Files')) {
             isNativeDragging = true;
         }
         if (!hasActiveInternalDragState()) return;
 
-        // Wichtig: Erlaubt dem Browser, den Drag auch über Topbar/Fensterrand flüssig weiterzuführen
         e.preventDefault();
         mouseY = e.clientY;
         mouseX = e.clientX;
@@ -7360,24 +7404,19 @@ document.addEventListener('visibilitychange', () => {
 
     window.addEventListener('drag', (e) => {
         if (!isNativeDragging) return;
-        // Manche Browser liefern im letzten Frame vor dem Drop (0,0) -> ignorieren
         if (e.clientX === 0 && e.clientY === 0) return;
         mouseY = e.clientY;
         mouseX = e.clientX;
     }, { capture: true, passive: true });
 
-    // Sofortiger Stopp beim Loslassen oder Abbrechen
     window.addEventListener('drop', stopDrag, { capture: true, passive: true });
     window.addEventListener('dragend', stopDrag, { capture: true, passive: true });
     window.addEventListener('mouseup', stopDrag, { capture: true, passive: true });
     window.addEventListener('touchend', stopDrag, { capture: true, passive: true });
     window.addEventListener('touchcancel', stopDrag, { capture: true, passive: true });
 
-    // ABSOLUTER SCHUTZ: Normale Mausbewegung ohne gedrückte Taste stoppt sofort jeden Auto-Scroll!
     window.addEventListener('mousemove', (e) => {
-        if (e.buttons === 0) {
-            if (isNativeDragging || animFrame) stopDrag();
-        }
+        if (e.buttons === 0 && (isNativeDragging || animFrame)) stopDrag();
     }, { capture: true, passive: true });
 
     window.addEventListener('pointermove', (e) => {
@@ -7399,7 +7438,8 @@ document.addEventListener('visibilitychange', () => {
         if (e.key === 'Escape') stopDrag();
     }, { capture: true, passive: true });
 })();
-// Editorial UX & Scroll-Reveal Engine (SpringerMedizin / AMBOSS Style - V2)
+
+// Editorial UX & Scroll-Reveal Engine (SpringerMedizin / AMBOSS Style - V2.1)
 const EditorialScrollEngine = (() => {
     let observer = null;
     let mainScroller = null;
@@ -7408,11 +7448,12 @@ const EditorialScrollEngine = (() => {
     let stickySectionTitle = null;
     let stickyReadPct = null;
     let mutationThrottleTimer = null;
+    let initRetries = 0;
 
     function init() {
         mainScroller = document.querySelector('.main-wrapper');
         if (!mainScroller) {
-            requestAnimationFrame(init);
+            if (++initRetries < 60) requestAnimationFrame(init);
             return;
         }
 
@@ -7590,6 +7631,7 @@ const EditorialScrollEngine = (() => {
     return { init, refresh: refreshScrollElements };
 })();
 
+
 // ==========================================================================
 // 17. ZENTRALER APPLICATION BOOTLOADER (DOMContentLoaded & Global Events)
 // ==========================================================================
@@ -7661,7 +7703,8 @@ window.addEventListener('sr:updated', () => {
     }
 });
 
-window.addEventListener('cloudCasesSynced', async () => {
+window.addEventListener('cloudCasesSynced', (e) => {
+    if (e?.detail?.fromAppSync) return;
     getCustomCases().forEach(window.registerCaseDDs);
     if (typeof renderDashboardCases === 'function') {
         renderDashboardCases();
@@ -7754,6 +7797,9 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
 
     if (!barsContainer) return;
 
+    const visibleCaseIdSet = new Set(allCases.map(c => c.case_id));
+    const visibleSolvedIds = (Array.isArray(solvedIds) ? solvedIds : []).filter(id => visibleCaseIdSet.has(id));
+
     const now = new Date();
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth();
@@ -7796,9 +7842,9 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
         }
     });
 
-    if (monthlyTouchedCases === 0 && solvedIds.length > 0) {
-        buckets[currentBucketIdx].count = solvedIds.length;
-        monthlyTouchedCases = solvedIds.length;
+    if (monthlyTouchedCases === 0 && visibleSolvedIds.length > 0) {
+        buckets[currentBucketIdx].count = visibleSolvedIds.length;
+        monthlyTouchedCases = visibleSolvedIds.length;
         activeDaysSet.add(currentDay);
     }
 
@@ -7817,9 +7863,9 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
     barsContainer.innerHTML = buckets.map((b, idx) => {
         const isCurrent = idx === currentBucketIdx;
         const heightPct = b.count > 0 ? Math.max(14, Math.min(100, Math.round((b.count / yTop) * 100))) : 8;
-       const barClass = b.count === 0
-    ? 'bar-empty'
-    : (isCurrent ? 'bar-current bar-Current' : (idx % 2 === 0 ? 'bar-pastel' : 'bar-primary'));
+        const barClass = b.count === 0
+            ? 'bar-empty'
+            : (isCurrent ? 'bar-current' : (idx % 2 === 0 ? 'bar-pastel' : 'bar-primary'));
         return `
             <div class="bento-bar-col ${isCurrent ? 'is-current-week' : ''}" title="${b.label}. ${mName}: ${b.count} ${b.count === 1 ? 'Fall' : 'Fälle'} bearbeitet">
                 <span class="bento-bar-val">${b.count}</span>
@@ -7839,23 +7885,23 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
     }
 
     const totalInProgressOverall = allCases.filter(c => {
-        if (solvedIds.includes(c.case_id)) return false;
-        const st = allProgress[c.case_id];
-        return st && Object.keys(st).filter(k => k !== 'updatedAt').length > 0;
+        const isSolved = visibleSolvedIds.includes(c.case_id);
+        return isCaseInProgress(c.case_id, isSolved);
     }).length;
 
-    if (kpiSolvedEl) kpiSolvedEl.textContent = `${solvedIds.length} Gelöst`;
+    if (kpiSolvedEl) kpiSolvedEl.textContent = `${visibleSolvedIds.length} Gelöst`;
     if (kpiProgressEl) kpiProgressEl.textContent = `${totalInProgressOverall} In Arbeit`;
     if (kpiDaysEl) kpiDaysEl.textContent = `${activeDaysSet.size} ${activeDaysSet.size === 1 ? 'Lerntag' : 'Lerntage'}`;
 }
 
 window.updateBentoDashboardWidgets = function() {
     const allCases = window.getRegisteredCases
-    ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
-    : [BUILTIN_DEMO_CASE, ...getCustomCases()];
-const solved = JSON.parse(localStorage.getItem('solved_cases') || '[]');
-const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).length;
-    // 1. DREI KATEGORIE-FORTSCHRITTS-PILLS (Mini-Cards für die Top-Überordner)
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getCustomCases({ ignoreSpecialtyFilter: true })];
+    const solved = safeJsonParse(localStorage.getItem('solved_cases'), []);
+    const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).length;
+
+    // 1. DREI KATEGORIE-FORTSCHRITTS-PILLS
     const miniContainer = document.getElementById('bento-mini-cards-container');
     if (miniContainer) {
         const superOrder = getSuperFolderOrder().slice(0, 3);
@@ -7869,7 +7915,7 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
             });
             const solvedCount = casesInSuper.filter(c => solved.includes(c.case_id)).length;
             const themeClass = themes[idx % themes.length];
-            const escapedSuper = escapeHtml(superTitle).replace(/'/g, "\\'");
+            const escapedSuper = escapeJsAttr(superTitle);
 
             return `
                 <div class="bento-mini-card" onclick="window.jumpToBentoFolder('${escapedSuper}', true)">
@@ -7884,28 +7930,25 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
         }).join('');
     }
 
-    // 2. „YOUR LESSON“ TABELLE (Priorisiert angefangene & offene Fälle)
+    // 2. „YOUR LESSON“ TABELLE
     const tbody = document.getElementById('bento-your-lesson-tbody');
     if (tbody) {
         const sortedForLesson = [...allCases].sort((a, b) => {
             const aSolved = solved.includes(a.case_id);
             const bSolved = solved.includes(b.case_id);
             if (aSolved !== bSolved) return aSolved ? 1 : -1;
-            const aProg = ProgressManager.getCaseProgress(a.case_id);
-            const bProg = ProgressManager.getCaseProgress(b.case_id);
-            const aActive = !!(aProg && Object.keys(aProg).filter(k => k !== 'updatedAt').length > 0);
-            const bActive = !!(bProg && Object.keys(bProg).filter(k => k !== 'updatedAt').length > 0);
+            const aActive = isCaseInProgress(a.case_id, aSolved);
+            const bActive = isCaseInProgress(b.case_id, bSolved);
             return (bActive ? 1 : 0) - (aActive ? 1 : 0);
         });
 
         const topLessons = sortedForLesson.slice(0, 3);
         tbody.innerHTML = topLessons.map((c, idx) => {
             const isSolved = solved.includes(c.case_id);
-            const savedState = ProgressManager.getCaseProgress(c.case_id);
-            const inProgress = !isSolved && savedState && Object.keys(savedState).filter(k => k !== 'updatedAt').length > 0;
+            const inProgress = isCaseInProgress(c.case_id, isSolved);
             const rawCategory = (c.folder_name || c.metadata?.medical_field || 'Klinik').trim();
             const parsedCat = formatClinicalFolderLabel(rawCategory);
-            const safeCaseId = escapeHtml(c.case_id).replace(/'/g, "\\'");
+            const safeCaseId = escapeJsAttr(c.case_id);
             const badgeClass = isSolved ? 'theme-cyan' : (inProgress ? 'theme-secondary' : 'theme-primary');
             const badgeLabel = isSolved ? '✓ Gelöst · Review' : (inProgress ? '↻ In Arbeit' : escapeHtml(parsedCat.title.slice(0, 20)));
 
@@ -7935,9 +7978,9 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
     }
 
     // 3. DUAL-RING SVG AKTUALISIEREN
-   const solvedPct = allCases.length > 0
-    ? Math.min(100, Math.round((visibleSolvedCount / allCases.length) * 100))
-    : 0;
+    const solvedPct = allCases.length > 0
+        ? Math.min(100, Math.round((visibleSolvedCount / allCases.length) * 100))
+        : 0;
     const outerCircle = document.getElementById('bento-ring-outer');
     const pctBadge = document.getElementById('bento-ring-pct-badge');
     if (outerCircle) {
@@ -7948,8 +7991,7 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
 
     const touchedCount = allCases.filter(c => {
         if (solved.includes(c.case_id)) return true;
-        const st = ProgressManager.getCaseProgress(c.case_id);
-        return st && Object.keys(st).filter(k => k !== 'updatedAt').length > 0;
+        return isCaseInProgress(c.case_id, false);
     }).length;
     const touchedPct = allCases.length > 0 ? Math.round((touchedCount / allCases.length) * 100) : 0;
     const innerCircle = document.getElementById('bento-ring-inner');
@@ -7962,7 +8004,7 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
     renderBentoMonthlyProgress(allCases, solved);
     renderSkillsSidebar();
 
-  // 5. BEGRÜSSUNG, AVATAR & USERNAME FÜR DEN AKTUELL EINGELOGGTEN USER SETZEN
+    // 5. BEGRÜSSUNG, AVATAR & USERNAME
     const hour = new Date().getHours();
     const greetingPrefix = hour < 12 ? 'Good Morning' : (hour < 18 ? 'Good Afternoon' : 'Good Evening');
     const sessionUser = window.currentSessionUser;
@@ -7996,7 +8038,7 @@ const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).leng
     if (topAvatarEl) topAvatarEl.textContent = initials;
 
     updateBentoThemeToggleIcon();
-}; 
+};
 
 // Lifecycle Hooks für automatische Synchronisation
 (function bindBentoLifecycleHooks() {
@@ -8154,7 +8196,6 @@ function ensureBookshelfModalDOM() {
 window.openBookshelfFullscreenModal = function() {
     const modal = ensureBookshelfModalDOM();
     isBookshelfModalOpen = true;
-    // Beim Öffnen starten alle Unterordner standardmäßig geschlossen für beste Übersicht
     bsModalSubfolderOpenState = {};
     const toggleBtn = document.getElementById('bs-studio-toggle-all-btn');
     if (toggleBtn) toggleBtn.textContent = '📂 Alle Ordner aufklappen';
@@ -8164,6 +8205,7 @@ window.openBookshelfFullscreenModal = function() {
     const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar');
     const overlay = document.querySelector('.sidebar-overlay');
     if (sidebar) sidebar.classList.remove('open');
+    document.body.classList.remove('bento-right-force-open');
     if (overlay) overlay.classList.remove('active');
 
     if (typeof window.triggerHaptic === 'function') window.triggerHaptic(8);
@@ -8190,11 +8232,12 @@ function renderBookshelfFullscreenBoard() {
     const statsEl = document.getElementById('bs-studio-stats-text');
     if (!board) return;
 
-   const allCases = typeof window.getRegisteredCases === 'function'
-    ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
-    : [BUILTIN_DEMO_CASE, ...getCustomCases()];
-    const solved = JSON.parse(localStorage.getItem('solved_cases') || '[]');
-    let savedOrder = JSON.parse(localStorage.getItem('medcheck_folder_order') || '[]');
+    const allCases = typeof window.getRegisteredCases === 'function'
+        ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
+        : [BUILTIN_DEMO_CASE, ...getCustomCases({ ignoreSpecialtyFilter: true })];
+    const solved = safeJsonParse(localStorage.getItem('solved_cases'), []);
+    const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).length;
+    const savedOrder = safeJsonParse(localStorage.getItem('medcheck_folder_order'), []);
 
     const folders = {};
     savedOrder.forEach(name => {
@@ -8227,7 +8270,7 @@ function renderBookshelfFullscreenBoard() {
     const totalSuperCount = Object.keys(superFolders).length;
     const totalSubCount = Object.keys(folders).length;
     if (statsEl) {
-        statsEl.innerHTML = `<strong>${totalSuperCount}</strong> Überordner · <strong>${totalSubCount}</strong> Fach-Ordner · <strong>${allCases.length}</strong> Klinische Fälle (${solved.length} gelöst)`;
+        statsEl.innerHTML = `<strong>${totalSuperCount}</strong> Überordner · <strong>${totalSubCount}</strong> Fach-Ordner · <strong>${allCases.length}</strong> Klinische Fälle (${visibleSolvedCount} gelöst)`;
     }
 
     board.innerHTML = '';
@@ -8260,7 +8303,7 @@ function renderBookshelfFullscreenBoard() {
         colEl.className = 'bs-studio-column';
         colEl.dataset.superTitle = superTitle;
 
-        const escapedSuperJs = escapeHtml(superTitle).replace(/'/g, "\\'");
+        const escapedSuperJs = escapeJsAttr(superTitle);
 
         colEl.innerHTML = `
             <div class="bs-studio-col-header">
@@ -8308,12 +8351,9 @@ function renderBookshelfFullscreenBoard() {
                 const casesInFolder = folders[folderName] || [];
                 const solvedCount = casesInFolder.filter(c => solved.includes(c.case_id)).length;
                 const parsedLabel = formatClinicalFolderLabel(folderName);
-                const escapedFolderJs = escapeHtml(folderName).replace(/'/g, "\\'");
+                const escapedFolderJs = escapeJsAttr(folderName);
 
-                // WICHTIG: Default ist jetzt false (geschlossen!), außer es wird aktiv gesucht oder der Ordner wurde angeklickt
-                const isSubOpen = bookshelfModalSearchQuery
-                    ? true
-                    : !!bsModalSubfolderOpenState[folderName];
+                const isSubOpen = bookshelfModalSearchQuery ? true : !!bsModalSubfolderOpenState[folderName];
 
                 const subCard = document.createElement('div');
                 subCard.className = 'bs-studio-folder-card';
@@ -8328,7 +8368,7 @@ function renderBookshelfFullscreenBoard() {
                         : `<div class="bs-studio-cases-wrap">
                             ${casesInFolder.map(c => {
                                 const isCaseSolved = solved.includes(c.case_id);
-                                const safeCaseIdJs = escapeHtml(c.case_id).replace(/'/g, "\\'");
+                                const safeCaseIdJs = escapeJsAttr(c.case_id);
                                 return `
                                     <div class="bs-studio-case-chip ${isCaseSolved ? 'is-solved' : ''}"
                                          draggable="true"
@@ -8466,6 +8506,7 @@ function renderBookshelfFullscreenBoard() {
         board.appendChild(colEl);
     });
 }
+
 
 (function hookFullscreenBookshelfSync() {
     const origRenderDashboardCases = window.renderDashboardCases;
@@ -8614,15 +8655,14 @@ function renderSpecialtySuperFilterBarHTML() {
         superCounts[sName] = (superCounts[sName] || 0) + 1;
     });
 
-    // Nur Überordner anzeigen, die existieren
-    const relevantSupers = superOrder.filter(s => superCounts[s] > 0 || !DEFAULT_SUPER_FOLDERS.includes(s) || DEFAULT_SUPER_FOLDERS.includes(s));
+    const relevantSupers = superOrder.filter(s => superCounts[s] > 0 || DEFAULT_SUPER_FOLDERS.includes(s));
     const activeSupersCount = relevantSupers.filter(s => !excluded.includes(s)).length;
     const activeCasesCount = allCasesUnfiltered.filter(c => !window.isCaseExcludedBySpecialtyFilter(c)).length;
 
     const chipsHtml = relevantSupers.map(sTitle => {
         const isExcluded = excluded.includes(sTitle);
         const count = superCounts[sTitle] || 0;
-        const safeJs = escapeHtml(sTitle).replace(/'/g, "\\'");
+        const safeJs = escapeJsAttr(sTitle);
         return `
             <button type="button"
                     class="specialty-filter-chip ${isExcluded ? 'is-excluded' : 'is-active'}"
@@ -8677,26 +8717,22 @@ function renderSpecialtySuperFilterBarHTML() {
                 _isRenderingSpecialtyHubInternal = false;
             }
 
-            // Falls specialty.js Karten gerendert hat, deren Überordner ausgeschlossen ist (z.B. Demo-Case), zusätzlich im DOM bereinigen
             const excluded = getExcludedSpecialtySuperFolders();
             if (excluded.length > 0) {
                 hub.querySelectorAll('.specialty-card').forEach(card => {
                     const titleEl = card.querySelector('h3');
                     const cardTitle = titleEl ? titleEl.textContent.trim() : '';
                     if (!cardTitle) return;
-                    // Prüfen, ob der Kartentitel selbst ein ausgeschlossener Überordner ist oder als Unterordner dazugehört
                     if (excluded.includes(cardTitle) || excluded.includes(getSuperFolderForCategory(cardTitle))) {
                         card.remove();
                     }
                 });
             }
 
-            // Überordner-Filterleiste ganz oben im Specialty-Hub einfügen
             const existingBar = document.getElementById('specialty-super-filter-bar');
             if (existingBar) existingBar.remove();
             hub.insertAdjacentHTML('afterbegin', renderSpecialtySuperFilterBarHTML());
 
-            // Wenn alle Überordner abgewählt wurden, freundlichen Hinweis anzeigen
             const remainingCards = hub.querySelectorAll('.specialty-card');
             const emptyHint = hub.querySelector('.specialty-filter-empty-state');
             if (remainingCards.length === 0 && !emptyHint) {
@@ -8715,7 +8751,6 @@ function renderSpecialtySuperFilterBarHTML() {
         window.renderSpecialtyHub = wrappedRender;
     };
 
-    // Sofort binden (da specialty.js vor app.js geladen wird) + Fallback bei DOMContentLoaded
     attachWrapper();
     document.addEventListener('DOMContentLoaded', attachWrapper);
 })();
