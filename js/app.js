@@ -2037,6 +2037,97 @@ function ensureMobileResponsiveStyles() {
     `;
     document.head.appendChild(style);
 }
+let mobileScrollEnhanceTimer = null;
+let isEnhancingMobileScroll = false;
+
+function refreshMobileHorizontalScrollContainers() {
+    if (isEnhancingMobileScroll || !document.body) return;
+    isEnhancingMobileScroll = true;
+
+    try {
+        // 1. Alle rohen Tabellen in Content-Bereichen automatisch horizontal scrollbar einpacken
+        const tableSelectors = [
+            '.cornell-notes table',
+            '.audit-step-container table',
+            '.bento-lesson-table-card table',
+            '.pharma-card table',
+            '.osce-card table',
+            '.depot-card table'
+        ].join(', ');
+
+        document.querySelectorAll(tableSelectors).forEach((table) => {
+            if (!table.parentNode || table.closest('.mc-hscroll-wrap')) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'mc-hscroll-wrap';
+            table.parentNode.insertBefore(wrap, table);
+            wrap.appendChild(table);
+        });
+
+        // 2. Scroll-Indikatoren für alle potenziell breiten Container aktualisieren
+        const scrollTargets = document.querySelectorAll([
+            '.mc-hscroll-wrap',
+            '.bento-lesson-table-card',
+            '#bento-mini-cards-container',
+            '.challenge-nav-bar',
+            '.specialty-filter-chips-row',
+            '.dashboard-quick-folder-btns',
+            '.synapses-container',
+            '.cat-columns-container',
+            '.cat-board',
+            '.bs-studio-board',
+            '.sol-game-wrapper'
+        ].join(', '));
+
+        scrollTargets.forEach((el) => {
+            const canScroll = (el.scrollWidth - el.clientWidth) > 8;
+            el.classList.toggle('mc-can-scroll-x', canScroll);
+
+            if (canScroll && el.dataset.mcHscrollBound !== 'true') {
+                el.dataset.mcHscrollBound = 'true';
+                el.addEventListener('scroll', () => {
+                    const atEnd = (el.scrollLeft + el.clientWidth) >= (el.scrollWidth - 6);
+                    el.classList.toggle('mc-scrolled-end', atEnd);
+                }, { passive: true });
+            }
+
+            if (canScroll) {
+                const atEnd = (el.scrollLeft + el.clientWidth) >= (el.scrollWidth - 6);
+                el.classList.toggle('mc-scrolled-end', atEnd);
+            } else {
+                el.classList.remove('mc-scrolled-end');
+            }
+        });
+    } finally {
+        isEnhancingMobileScroll = false;
+    }
+}
+
+function initMobileHorizontalScrollEnhancer() {
+    ensureMobileResponsiveStyles();
+    refreshMobileHorizontalScrollContainers();
+
+    if (typeof MutationObserver !== 'undefined' && document.body && !window._mcMobileScrollObserverBound) {
+        window._mcMobileScrollObserverBound = true;
+        const obs = new MutationObserver(() => {
+            if (isEnhancingMobileScroll) return;
+            clearTimeout(mobileScrollEnhanceTimer);
+            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 140);
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (!window._mcMobileScrollResizeBound) {
+        window._mcMobileScrollResizeBound = true;
+        const onResize = () => {
+            clearTimeout(mobileScrollEnhanceTimer);
+            mobileScrollEnhanceTimer = setTimeout(refreshMobileHorizontalScrollContainers, 120);
+        };
+        window.addEventListener('resize', onResize, { passive: true });
+        window.addEventListener('orientationchange', onResize, { passive: true });
+    }
+}
+window.refreshMobileHorizontalScrollContainers = refreshMobileHorizontalScrollContainers;
+
 // ==========================================================================
 // 03. PROGRESS MANAGER & PERSISTENCE (LOCALSTORAGE)
 // ==========================================================================
@@ -5316,16 +5407,12 @@ function getCustomCases(opts = {}) {
 }
 window.getCustomCases = getCustomCases;
 
-
 window.getRegisteredCases = function(opts = {}) {
     const hiddenIds = new Set(getHiddenCloudCaseIds());
-    const deletedFolders = getDeletedFoldersSet();
-    const overrides = getCaseFolderOverrides();
     const demoId = BUILTIN_DEMO_CASE.case_id;
-    const demoFolder = (overrides[demoId] || BUILTIN_DEMO_CASE.folder_name || BUILTIN_DEMO_CASE.metadata?.medical_field || 'Allgemein').trim();
 
     const result = [];
-    if (!hiddenIds.has(demoId) && !deletedFolders.has(demoFolder)) {
+    if (!hiddenIds.has(demoId)) {
         const demoCopy = applyFolderOverridesToCase(JSON.parse(JSON.stringify(BUILTIN_DEMO_CASE)));
         result.push(demoCopy);
     }
@@ -8279,37 +8366,55 @@ const EditorialScrollEngine = (() => {
 // 17. ZENTRALER APPLICATION BOOTLOADER (DOMContentLoaded & Global Events)
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', () => {
-   // 1. Theme, Mobile-Layout & Horizontal-Scroll-Engine initialisieren
-    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'midnight';
-    applyAppTheme(savedTheme);
-    ensureMobileResponsiveStyles();
-    initMobileHorizontalScrollEnhancer();
-    initPlayerLightModeObserver();
-    initSidebarResizer();
+    const runBootStep = (label, fn) => {
+        try {
+            fn();
+        } catch (err) {
+            console.error(`[Bootloader] Fehler in Schritt "${label}":`, err);
+        }
+    };
+
+    // 1. Theme, Mobile-Layout & Horizontal-Scroll-Engine initialisieren
+    runBootStep('Theme & Mobile', () => {
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || 'midnight';
+        applyAppTheme(savedTheme);
+        if (typeof ensureMobileResponsiveStyles === 'function') ensureMobileResponsiveStyles();
+        if (typeof initMobileHorizontalScrollEnhancer === 'function') initMobileHorizontalScrollEnhancer();
+        initPlayerLightModeObserver();
+        initSidebarResizer();
+    });
 
     // 2. User-Daten, Bookshelf-Header & Cloud-Sync starten
-    ensureBookshelfHeaderButtons();
-    initUserData();
-    initCreatorHubAndCloudCases();
+    runBootStep('User & Cloud', () => {
+        ensureBookshelfHeaderButtons();
+        initUserData();
+        initCreatorHubAndCloudCases();
+    });
 
     // 3. Fälle, DD-Bibliothek & Dashboard initialisieren
-    [BUILTIN_DEMO_CASE, ...getCustomCases()].forEach(window.registerCaseDDs);
-    prefetchManifestDDs();
-    renderSkillsSidebar();
-    renderDashboardCases();
-    if (typeof window.renderSpecialtyHub === 'function') {
-        window.renderSpecialtyHub();
-    }
+    runBootStep('Dashboard & Cases', () => {
+        [BUILTIN_DEMO_CASE, ...getCustomCases()].forEach(window.registerCaseDDs);
+        prefetchManifestDDs();
+        renderSkillsSidebar();
+        renderDashboardCases();
+        if (typeof window.renderSpecialtyHub === 'function') {
+            window.renderSpecialtyHub();
+        }
+    });
 
     // 4. Spaced Repetition Widget starten
-    if (window.SpacedRepetitionEngine) {
-        window.SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', 'ALL');
-    }
+    runBootStep('Spaced Repetition', () => {
+        if (window.SpacedRepetitionEngine) {
+            window.SpacedRepetitionEngine.renderDashboardWidget('sr-dashboard-widget', 'ALL');
+        }
+    });
 
     // 5. Lern-Depot & Editorial Scroll Engine starten
-    initOverviewSelectionListener();
-    syncDepotWithSupabase();
-    EditorialScrollEngine.init();
+    runBootStep('Depot & Scroll Engine', () => {
+        initOverviewSelectionListener();
+        syncDepotWithSupabase();
+        EditorialScrollEngine.init();
+    });
 
     // 6. Mobile Challenge Picker & Subject Progress Drawer verzögert synchronisieren
     if (typeof window.syncMobileChallengePicker === 'function') {
