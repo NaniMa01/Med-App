@@ -2065,14 +2065,17 @@ function ensureMobileResponsiveStyles() {
                 font-size: 0.93rem !important;
             }
 
-            /* --- SOLITAIRE & MINDMAP: Volle Breite & volle Hochformat-Höhe --- */
-            .sol-game-wrapper,
+            /* --- SOLITAIRE & MINDMAP: Volle Breite & Zero-Scroll Fit --- */
+            .sol-game-wrapper {
+                width: 100% !important;
+                max-width: 100% !important;
+                overflow: hidden !important;
+            }
+
             .sol-tableau-row,
             .sol-foundations-row {
                 width: 100% !important;
                 max-width: 100% !important;
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
             }
 
             #mm-canvas-viewport,
@@ -2230,8 +2233,7 @@ function refreshMobileHorizontalScrollContainers() {
             '.dashboard-quick-folder-btns',
             '.cat-columns-container',
             '.cat-board',
-            '.bs-studio-board',
-            '.sol-game-wrapper'
+            '.bs-studio-board'
         ].join(', '));
 
         scrollTargets.forEach((el) => {
@@ -13244,11 +13246,85 @@ const MobileParityEngine = (() => {
         }
     }
 
+    let solFitTimer = null;
+
+    function syncSolitaireMobileViewport() {
+        const solView = document.getElementById('solitaire-view');
+        const isVisible = !!(solView && !solView.classList.contains('hidden') && solView.style.display !== 'none');
+        const wrapper = isVisible ? solView.querySelector('.sol-game-wrapper') : null;
+        const isActiveGame = !!(isVisible && (wrapper || solView.classList.contains('sol-in-game-mode')));
+
+        document.body.classList.toggle('mc-solitaire-game-active', isActiveGame);
+
+        if (!wrapper) return;
+
+        // Auf Desktop (> 1024px) eventuelle Mobile-Inline-Overrides entfernen
+        if (window.innerWidth > 1024) {
+            ['--sol-upper-h', '--sol-card-h', '--sol-hidden-h', '--sol-covered-h', '--sol-peek-h', '--sol-board-gap'].forEach(p => {
+                wrapper.style.removeProperty(p);
+            });
+            return;
+        }
+
+        // 1. Basiswerte aus CSS zurücksetzen und realen verfügbaren Viewport messen
+        ['--sol-upper-h', '--sol-card-h', '--sol-hidden-h', '--sol-covered-h', '--sol-peek-h', '--sol-board-gap'].forEach(p => {
+            wrapper.style.removeProperty(p);
+        });
+
+        const rect = wrapper.getBoundingClientRect();
+        const availableH = Math.max(240, window.innerHeight - rect.top - 4);
+        if (wrapper.scrollHeight <= availableH + 2) return;
+
+        // 2. Stufe 1: Stapel-Überlappungen dynamisch verdichten (Karten bleiben groß & lesbar)
+        wrapper.style.setProperty('--sol-hidden-h', '7px');
+        wrapper.style.setProperty('--sol-covered-h', '16px');
+        wrapper.style.setProperty('--sol-peek-h', '13px');
+        wrapper.style.setProperty('--sol-board-gap', '3px');
+
+        if (wrapper.scrollHeight <= availableH + 2) return;
+
+        // 3. Stufe 2: Kartenhöhen proportional zum verbleibenden Überhang nachjustieren
+        const excess = wrapper.scrollHeight - availableH;
+        const isLandscape = window.innerHeight <= 560 && window.innerWidth > window.innerHeight;
+        const isCompactGrid = !isLandscape && window.innerWidth <= 640;
+        const cardRows = isCompactGrid ? 4 : 2; // 2 Upper-Reihen + 2 Tableau-Reihen vs. 1 + 1
+
+        const upperSlot = wrapper.querySelector('.sol-upper-table-row .sol-card-slot-frame');
+        const tableauCard = wrapper.querySelector('.sol-tableau-grid .sol-playing-card:not(.sol-card-back)');
+        const curUpperH = upperSlot ? upperSlot.getBoundingClientRect().height : 72;
+        const curCardH = tableauCard ? tableauCard.getBoundingClientRect().height : 90;
+
+        const shrinkPerRow = Math.ceil(excess / cardRows) + 2;
+        const minUpper = isLandscape ? 50 : 48;
+        const minCard = isLandscape ? 58 : 60;
+
+        const nextUpperH = Math.max(minUpper, Math.floor(curUpperH - shrinkPerRow * 0.85));
+        const nextCardH = Math.max(minCard, Math.floor(curCardH - shrinkPerRow * 1.1));
+
+        wrapper.style.setProperty('--sol-upper-h', `${nextUpperH}px`);
+        wrapper.style.setProperty('--sol-card-h', `${nextCardH}px`);
+
+        // 4. Stufe 3 (Extrem-Stapel mit 7+ Karten): Notfall-Verdichtung auf 5px Hidden-Step
+        if (wrapper.scrollHeight > availableH + 2) {
+            wrapper.style.setProperty('--sol-hidden-h', '5px');
+            wrapper.style.setProperty('--sol-peek-h', '11px');
+            wrapper.style.setProperty('--sol-covered-h', '14px');
+        }
+    }
+
+    function scheduleSolitaireFit() {
+        clearTimeout(solFitTimer);
+        solFitTimer = setTimeout(() => {
+            requestAnimationFrame(syncSolitaireMobileViewport);
+        }, 35);
+    }
+
     function init() {
         const boot = () => {
             ensureMobileCloseButton();
             bindSidebarTouchDelegation();
             disableTouchDragInterference();
+            syncSolitaireMobileViewport();
 
             const origRender = window.renderDashboardCases;
             if (typeof origRender === 'function' && !origRender._mobileDragGuarded) {
@@ -13260,6 +13336,23 @@ const MobileParityEngine = (() => {
                 wrapped._mobileDragGuarded = true;
                 window.renderDashboardCases = wrapped;
             }
+
+            // Solitaire-View & Tab-Wechsel automatisch beobachten
+            const solView = document.getElementById('solitaire-view');
+            if (solView && typeof MutationObserver !== 'undefined' && solView.dataset.solFitObserved !== 'true') {
+                solView.dataset.solFitObserved = 'true';
+                const obs = new MutationObserver(scheduleSolitaireFit);
+                obs.observe(solView, {
+                    attributes: true,
+                    attributeFilter: ['class', 'style'],
+                    childList: true,
+                    subtree: true
+                });
+            }
+
+            window.addEventListener('resize', scheduleSolitaireFit, { passive: true });
+            window.addEventListener('orientationchange', scheduleSolitaireFit, { passive: true });
+            window.syncSolitaireMobileViewport = syncSolitaireMobileViewport;
         };
 
         if (document.readyState === 'loading') {
@@ -13269,7 +13362,7 @@ const MobileParityEngine = (() => {
         }
     }
 
-    return { init };
+    return { init, syncSolitaireMobileViewport };
 })();
 
 MobileParityEngine.init();
