@@ -334,30 +334,21 @@ function ensureUniversalBrightModeStyles() {
             color: var(--text-main) !important;
         }
 
-        html[data-theme="daylight"] .bento-left-sidebar,
-        html[data-theme="daylight"] .bento-right-sidebar,
         html[data-theme="daylight"] .bento-topbar,
-        html[data-theme="daylight"] .bento-stat-card,
         html[data-theme="daylight"] .bento-inner-box,
         html[data-theme="daylight"] .bento-mini-card,
         html[data-theme="daylight"] .bento-lesson-table-card,
         html[data-theme="daylight"] .super-folder,
-        html[data-theme="daylight"] .category-folder,
-        html[data-theme="daylight"] .case-card,
         html[data-theme="daylight"] .specialty-card,
         html[data-theme="daylight"] .sr-topic-group,
         html[data-theme="daylight"] .sr-card,
         html[data-theme="daylight"] .editorial-sticky-context-bar,
         html[data-theme="tropical"] .bento-left-sidebar,
-        html[data-theme="tropical"] .bento-right-sidebar,
         html[data-theme="tropical"] .bento-topbar,
-        html[data-theme="tropical"] .bento-stat-card,
         html[data-theme="tropical"] .bento-inner-box,
         html[data-theme="tropical"] .bento-mini-card,
         html[data-theme="tropical"] .bento-lesson-table-card,
         html[data-theme="tropical"] .super-folder,
-        html[data-theme="tropical"] .category-folder,
-        html[data-theme="tropical"] .case-card,
         html[data-theme="tropical"] .specialty-card,
         html[data-theme="tropical"] .sr-topic-group,
         html[data-theme="tropical"] .sr-card,
@@ -365,24 +356,26 @@ function ensureUniversalBrightModeStyles() {
             background: var(--surface-primary) !important;
             border-color: var(--card-border) !important;
             color: var(--text-main) !important;
-            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04) !important;
+        }
+
+        html[data-theme="daylight"] .case-card:not(.sr-frame-critical):not(.sr-frame-watch):not(.sr-frame-stable),
+        html[data-theme="tropical"] .case-card:not(.sr-frame-critical):not(.sr-frame-watch):not(.sr-frame-stable) {
+            background: var(--surface-primary) !important;
+            border-color: var(--card-border) !important;
+            color: var(--text-main) !important;
         }
 
         html[data-theme="daylight"] .super-folder-header,
-        html[data-theme="daylight"] .category-header,
-        html[data-theme="daylight"] .bookshelf-super-header,
-        html[data-theme="daylight"] .folder-header,
         html[data-theme="tropical"] .super-folder-header,
         html[data-theme="tropical"] .category-header,
         html[data-theme="tropical"] .bookshelf-super-header,
         html[data-theme="tropical"] .folder-header {
-            background: var(--surface-secondary) !important;
+            background: var(--surface-primary) !important;
             color: var(--text-main) !important;
             border-color: var(--card-border) !important;
         }
 
-        html[data-theme="daylight"] .nav-item,
-        html[data-theme="daylight"] .folder-case-item,
         html[data-theme="daylight"] .bento-folder-prog-name,
         html[data-theme="daylight"] .bento-table-desc,
         html[data-theme="daylight"] .bento-media-mentor-name,
@@ -396,7 +389,6 @@ function ensureUniversalBrightModeStyles() {
             color: var(--text-main) !important;
         }
 
-        html[data-theme="daylight"] .nav-item.active,
         html[data-theme="tropical"] .nav-item.active {
             background: var(--badge-primary-bg) !important;
             color: var(--badge-primary-text) !important;
@@ -2882,17 +2874,14 @@ function updateFolderSyncStatusBadge(state = 'synced') {
     const btn = document.getElementById('folder-cloud-sync-btn');
     if (!btn) return;
     if (state === 'syncing') {
-        btn.innerHTML = '⏳ Synchronisiere...';
-        btn.style.borderColor = 'var(--warning)';
-        btn.style.color = 'var(--warning)';
+        btn.innerHTML = '<span class="sync-status-dot is-syncing"></span>';
+        btn.title = 'Synchronisiere Ordnerstruktur...';
     } else if (state === 'error') {
-        btn.innerHTML = '⚠️ Lokal (Cloud-Login prüfen)';
-        btn.style.borderColor = 'var(--error)';
-        btn.style.color = '#fca5a5';
+        btn.innerHTML = '<span class="sync-status-dot is-offline"></span>';
+        btn.title = 'Lokal gespeichert (Cloud-Login prüfen)';
     } else {
-        btn.innerHTML = '☁️ Ordner synchron';
-        btn.style.borderColor = 'rgba(16, 185, 129, 0.4)';
-        btn.style.color = '#6ee7b7';
+        btn.innerHTML = '<span class="sync-status-dot is-synced"></span>';
+        btn.title = 'Ordner synchron – klicken zum Aktualisieren';
     }
 }
 
@@ -3438,8 +3427,8 @@ function ensureBookshelfHeaderButtons() {
     if (titleEl && titleEl.dataset.fullscreenBound !== 'true') {
         titleEl.dataset.fullscreenBound = 'true';
         titleEl.classList.add('bookshelf-title-clickable');
-        titleEl.title = 'Klicken, um das Bookshelf als Vollbild-Manager zu öffnen';
-        titleEl.innerHTML = `<span>BOOKSHELF</span> <span class="bookshelf-expand-icon">⤢</span>`;
+        titleEl.title = 'Ordner-Manager im Vollbild öffnen';
+        titleEl.innerHTML = `<span>Fächer</span> <span class="bookshelf-expand-icon">⤢</span>`;
         titleEl.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -3447,32 +3436,14 @@ function ensureBookshelfHeaderButtons() {
         });
     }
 
-    const addFolderBtn = document.getElementById('add-bookshelf-folder-btn');
-    if (addFolderBtn && !document.getElementById('add-bookshelf-super-btn')) {
-        const superBtn = document.createElement('button');
-        superBtn.type = 'button';
-        superBtn.id = 'add-bookshelf-super-btn';
-        superBtn.className = addFolderBtn.className || 'bookshelf-add-btn';
-        superBtn.title = 'Neuen Überordner erstellen';
-        superBtn.style.cssText = 'font-size:0.7rem; padding:2px 7px; width:auto; margin-right:4px; font-weight:700;';
-        superBtn.textContent = '+ Über';
-        superBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            window.createNewSuperFolderModal();
-        });
-        addFolderBtn.parentNode.insertBefore(superBtn, addFolderBtn);
-    }
-
     const quickBtns = document.querySelector('.dashboard-quick-folder-btns');
     if (quickBtns && !document.getElementById('folder-cloud-sync-btn')) {
         const syncBtn = document.createElement('button');
         syncBtn.type = 'button';
         syncBtn.id = 'folder-cloud-sync-btn';
-        syncBtn.className = 'ghost-tool-btn';
-        syncBtn.title = 'Ordnerstruktur jetzt über alle Geräte (Laptop, iPad, Handy) synchronisieren';
-        syncBtn.style.cssText = 'border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7;';
-        syncBtn.innerHTML = '☁️ Ordner synchron';
+        syncBtn.className = 'ghost-tool-btn ghost-sync-dot-btn';
+        syncBtn.title = 'Ordner synchron – klicken zum Aktualisieren';
+        syncBtn.innerHTML = '<span class="sync-status-dot is-synced"></span>';
         syncBtn.onclick = () => {
             if (typeof window.forceSyncFoldersAcrossDevices === 'function') window.forceSyncFoldersAcrossDevices();
         };
@@ -4447,7 +4418,7 @@ function renderSkillsSidebar() {
         });
 
     const rowsHtml = entries.length === 0
-        ? `<div style="font-size:0.75rem; color:var(--text-muted-token); text-align:center; padding:8px;">Noch keine Fachgebiets-Ordner angelegt.</div>`
+        ? `<div style="font-size:0.75rem; color:var(--text-muted-token); text-align:center; padding:8px;">Keine Fächer</div>`
         : entries.map(([folderName, data]) => {
             const solvedPct = data.total > 0 ? Math.round((data.solved / data.total) * 100) : 0;
             const activePct = data.total > 0 ? Math.round((data.active / data.total) * 100) : 0;
@@ -4456,19 +4427,16 @@ function renderSkillsSidebar() {
             const parsedLabel = formatClinicalFolderLabel(folderName);
 
             return `
-                <div class="bento-folder-prog-item" onclick="window.jumpToBentoFolder('${safeJsName}', ${data.isSuper})" title="${escapeHtml(folderName)} (${data.solved} von ${data.total} gelöst)">
+                <div class="bento-folder-prog-item" onclick="window.jumpToBentoFolder('${safeJsName}', ${data.isSuper})" title="${escapeHtml(folderName)} · ${data.solved} von ${data.total} gelöst">
                     <div class="bento-folder-prog-top">
-                        <span class="bento-folder-prog-name">
-                            ${parsedLabel.code ? `<span style="font-family:'JetBrains Mono',monospace; font-size:0.62rem; color:var(--text-muted-token); margin-right:4px;">${escapeHtml(parsedLabel.code)}</span>` : '📁 '}
-                            ${escapeHtml(parsedLabel.title)}
-                        </span>
-                        <span class="bento-folder-prog-stats" style="color: ${isComplete ? 'var(--color-symptom, #10b981)' : 'var(--primary-action)'};">
-                            ${solvedPct}% (${data.solved}/${data.total})
+                        <span class="bento-folder-prog-name">${escapeHtml(parsedLabel.title)}</span>
+                        <span class="bento-folder-prog-stats" style="color: ${isComplete ? 'var(--color-symptom, #10b981)' : 'var(--text-muted)'};">
+                            ${solvedPct}%
                         </span>
                     </div>
                     <div class="bento-folder-prog-track">
-                        <div class="bento-folder-prog-fill-solved" style="width: ${solvedPct}%; background: ${isComplete ? 'var(--color-symptom, #10b981)' : 'var(--primary-action)'};"></div>
-                        ${activePct > 0 ? `<div class="bento-folder-prog-fill-active" style="width: ${activePct}%;" title="${data.active} in Arbeit"></div>` : ''}
+                        <div class="bento-folder-prog-fill-solved" style="width: ${solvedPct}%; background: ${isComplete ? 'var(--color-symptom, #10b981)' : 'var(--pro-prog-fill, var(--primary-action))'};"></div>
+                        ${activePct > 0 ? `<div class="bento-folder-prog-fill-active" style="width: ${activePct}%;"></div>` : ''}
                     </div>
                 </div>
             `;
@@ -4476,10 +4444,10 @@ function renderSkillsSidebar() {
 
     container.innerHTML = `
         <div class="bento-folder-prog-header">
-            <span class="bento-folder-prog-title">Fachgebiete (${entries.length})</span>
+            <span class="bento-folder-prog-title">Fortschritt</span>
             <div class="bento-scope-Switch">
                 <button type="button" class="bento-scope-pill ${bentoFolderProgressScope === 'subfolders' ? 'active' : ''}" onclick="window.setBentoFolderProgressScope('subfolders')">Ordner</button>
-                <button type="button" class="bento-scope-pill ${bentoFolderProgressScope === 'superfolders' ? 'active' : ''}" onclick="window.setBentoFolderProgressScope('superfolders')">Überordner</button>
+                <button type="button" class="bento-scope-pill ${bentoFolderProgressScope === 'superfolders' ? 'active' : ''}" onclick="window.setBentoFolderProgressScope('superfolders')">Fächer</button>
             </div>
         </div>
         <div class="bento-folder-prog-list">
@@ -4837,19 +4805,26 @@ function renderDashboardCases() {
                 const isExpanded = isFilteringActive ? true : !!openFolders[category];
 
                 const cardsHtml = cases.length === 0
-                    ? `<div class="empty-subfolder-hint">Noch keine Fälle (Fallkarte per Drag & Drop hierher ziehen).</div>`
+                    ? `<div class="empty-subfolder-hint">Keine Fälle</div>`
                     : cases.map(c => {
                         const isSolved = solved.includes(c.case_id);
                         const savedState = ProgressManager.getCaseProgress(c.case_id);
                         const inProgress = isCaseInProgress(c.case_id, isSolved);
                         const isPublicCloudCase = !!(window.cloudCaseIds && window.cloudCaseIds.has(c.case_id));
-                        const isPrivateCloudCase = !!(window.privateCloudCaseIds && window.privateCloudCaseIds.has(c.case_id));
-                        const sourceLabel = isPublicCloudCase ? 'Online' : (isPrivateCloudCase ? 'Privat (Cloud)' : 'Lokal');
                         const matchReason = caseMatchMap[c.case_id];
                         const telemetry = computeCaseTelemetry(c, isSolved, savedState);
 
-                        const statusClass = isSolved ? 'status-solved' : (inProgress ? 'status-progress' : 'status-open');
-                        const statusLabel = isSolved ? 'Gelöst' : (inProgress ? 'In Arbeit' : 'Offen');
+                        const sr = window.SpacedRepetitionEngine && typeof window.SpacedRepetitionEngine.getCaseLeitnerTelemetry === 'function'
+                            ? window.SpacedRepetitionEngine.getCaseLeitnerTelemetry(c, solved)
+                            : null;
+                        const srState = sr
+                            ? sr.triageState
+                            : (isSolved ? 'stable' : (inProgress ? 'watch' : 'new'));
+                        const srFrameClass = `sr-frame-${srState}`;
+                        const srTooltipLabel = srState === 'critical'
+                            ? 'Kritisch'
+                            : (srState === 'watch' ? 'Fällig / In Arbeit' : (srState === 'stable' ? 'Stabil' : 'Offen'));
+                        const cardTooltip = `${c.metadata?.title || c.case_id} · ${srTooltipLabel}${sr ? ` (Box ${sr.box})` : ''} · ${telemetry.completedCount}/${telemetry.totalCount} Module`;
 
                         const deleteBtn = c.case_id === BUILTIN_DEMO_CASE.case_id
                             ? ''
@@ -4860,34 +4835,25 @@ function renderDashboardCases() {
                             : '';
 
                         const matchBadgeHtml = (queryLower && matchReason && matchReason !== 'Falltitel')
-                            ? `<div class="case-search-match-pill">🎯 ${escapeHtml(matchReason)}</div>`
+                            ? `<div class="case-search-match-pill">${escapeHtml(matchReason)}</div>`
                             : '';
 
                         return `
-                        <div class="case-card ${inProgress ? 'in-progress' : ''} ${isSolved ? 'is-solved-card' : ''}" 
+                        <div class="case-card case-card-minimal ${srFrameClass} ${inProgress ? 'in-progress' : ''} ${isSolved ? 'is-solved-card' : ''}" 
                              draggable="true" 
                              data-case-id="${encodeURIComponent(c.case_id)}" 
+                             title="${escapeHtml(cardTooltip)}"
                              role="button" 
                              tabindex="0">
 
-                            <div class="case-card-top">
-                                <span class="case-status-pill ${statusClass}">
-                                    <span class="status-dot"></span>${statusLabel}
-                                </span>
-                                <div class="case-card-actions">
-                                    ${unpublishBtn}
-                                    ${deleteBtn}
-                                </div>
+                            <div class="case-card-actions case-card-hover-actions">
+                                ${unpublishBtn}
+                                ${deleteBtn}
                             </div>
 
                             <h3>${highlightSearchTerm(c.metadata?.title || c.case_id, dashboardSearchQuery)}</h3>
                             ${matchBadgeHtml}
                             ${telemetry.html}
-
-                            <div class="case-card-footer">
-                                <span class="case-meta-source-pill">${sourceLabel} · ${telemetry.completedCount}/${telemetry.totalCount} Module</span>
-                                <span class="case-meta-xp">+${c.metadata?.xp_reward || 900} XP</span>
-                            </div>
                         </div>`;
                     }).join('');
 
@@ -4918,12 +4884,12 @@ function renderDashboardCases() {
         const escapedSuperJs = escapeJsAttr(superTitle);
         const superEditControls = !isProtectedDefault
             ? `
-                <button type="button" class="folder-action-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapedSuperJs}')" title="Neuer Unterordner">+</button>
-                <button type="button" class="folder-action-btn edit-btn" onclick="event.stopPropagation(); window.renameSuperFolder('${escapedSuperJs}')" title="Umbenennen">✏️</button>
-                <button type="button" class="folder-action-btn delete-folder-btn" onclick="event.stopPropagation(); window.removeCustomSuperFolder('${escapedSuperJs}')" title="Löschen">🗑️</button>
+                <button type="button" class="folder-action-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapedSuperJs}')" title="Neuer Unterordner">${MedIcons.plus}</button>
+                <button type="button" class="folder-action-btn edit-btn" onclick="event.stopPropagation(); window.renameSuperFolder('${escapedSuperJs}')" title="Umbenennen">${MedIcons.edit}</button>
+                <button type="button" class="folder-action-btn delete-folder-btn" onclick="event.stopPropagation(); window.removeCustomSuperFolder('${escapedSuperJs}')" title="Löschen">${MedIcons.trash}</button>
               `
             : `
-                <button type="button" class="folder-action-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapedSuperJs}')" title="Neuer Unterordner">+</button>
+                <button type="button" class="folder-action-btn" onclick="event.stopPropagation(); window.createSubfolderInSuperFolder('${escapedSuperJs}')" title="Neuer Unterordner">${MedIcons.plus}</button>
               `;
 
         superFoldersHtml += `
@@ -5234,19 +5200,19 @@ function renderBookshelf(casesArray) {
         const superHeader = document.createElement('div');
         superHeader.className = 'bookshelf-super-header';
         superHeader.innerHTML = `
-            <div class="bookshelf-super-title-wrap" style="display:flex; align-items:center; gap:5px; overflow:hidden; flex:1; min-width:0;">
-                <span class="folder-drag-handle super-drag-handle" title="Ziehen zum Umsortieren oder Einrücken">⠿</span>
-                <span class="bookshelf-super-arrow ${isSuperOpen ? 'open' : ''}">▶</span>
-                <span class="bookshelf-super-icon">📂</span>
-                <span class="bookshelf-super-title" title="${escapeHtml(superTitle)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:700;">${escapeHtml(superTitle)}</span>
+            <div class="bookshelf-super-title-wrap" style="display:flex; align-items:center; gap:6px; overflow:hidden; flex:1; min-width:0;">
+                <span class="bookshelf-super-arrow ${isSuperOpen ? 'open' : ''}">›</span>
+                <span class="bookshelf-super-title" title="${escapeHtml(superTitle)}" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(superTitle)}</span>
             </div>
-            <div style="display:flex; align-items:center; gap:2px; flex-shrink:0;">
-                <span class="bookshelf-super-badge" style="margin-right:2px;">${solvedCasesInSuper}/${totalCasesInSuper}</span>
-                <button type="button" class="folder-action-btn add-sub-btn" title="Neuen Unterordner erstellen">➕</button>
-                ${!isProtectedDefault ? `
-                    <button type="button" class="folder-action-btn edit-super-btn" title="Überordner umbenennen">✏️</button>
-                    <button type="button" class="folder-action-btn delete-super-btn" title="Überordner löschen">🗑️</button>
-                ` : ''}
+            <div class="bookshelf-row-right">
+                <div class="bookshelf-hover-tools">
+                    <button type="button" class="folder-action-btn add-sub-btn" title="Neuer Unterordner">${MedIcons.plus}</button>
+                    ${!isProtectedDefault ? `
+                        <button type="button" class="folder-action-btn edit-super-btn" title="Umbenennen">${MedIcons.edit}</button>
+                        <button type="button" class="folder-action-btn delete-super-btn" title="Löschen">${MedIcons.trash}</button>
+                    ` : ''}
+                </div>
+                <span class="bookshelf-super-badge">${solvedCasesInSuper}/${totalCasesInSuper}</span>
             </div>
         `;
 
@@ -5287,15 +5253,16 @@ function renderBookshelf(casesArray) {
             const header = document.createElement('div');
             header.className = 'folder-header';
             header.innerHTML = `
-                <div class="folder-header-left" style="display:flex; align-items:center; overflow:hidden; gap:5px; flex:1; min-width:0;">
-                    <span class="folder-drag-handle" title="Ziehen: Ganz links = Überordner, Rechts = Unterordner">⠿</span>
-                    <span class="folder-toggle-arrow ${isOpen ? 'open' : ''}">▶</span>
-                    <span class="folder-title-text" style="white-space:nowrap; text-overflow:ellipsis; overflow:hidden;">📁 ${escapeHtml(folderName)}</span>
-                    <span class="folder-badge-mini" style="font-size:0.65rem; color:var(--accent-cyan, #38bdf8); margin-left:auto; margin-right:4px;">${solvedCount}/${casesInFolder.length}</span>
+                <div class="folder-header-left" style="display:flex; align-items:center; overflow:hidden; gap:6px; flex:1; min-width:0;">
+                    <span class="folder-toggle-arrow ${isOpen ? 'open' : ''}">›</span>
+                    <span class="folder-title-text" style="white-space:nowrap; text-overflow:ellipsis; overflow:hidden;" title="${escapeHtml(folderName)}">${escapeHtml(folderName)}</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:2px; flex-shrink:0;">
-                    <button type="button" class="folder-action-btn edit-btn" title="Unterordner umbenennen">✏️</button>
-                    <button type="button" class="folder-action-btn delete-folder-btn" title="Unterordner löschen">🗑️</button>
+                <div class="bookshelf-row-right">
+                    <div class="bookshelf-hover-tools">
+                        <button type="button" class="folder-action-btn edit-btn" title="Umbenennen">${MedIcons.edit}</button>
+                        <button type="button" class="folder-action-btn delete-folder-btn" title="Löschen">${MedIcons.trash}</button>
+                    </div>
+                    <span class="folder-badge-mini">${solvedCount}/${casesInFolder.length}</span>
                 </div>
             `;
 
@@ -8728,7 +8695,7 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
     const mName = monthNamesShort[currentMonth];
 
     if (monthLabelEl) {
-        monthLabelEl.textContent = `Monatsfortschritt · ${mName} ${currentYear}`;
+        monthLabelEl.textContent = `Aktivität`;
     }
 
     const buckets = [
@@ -8799,7 +8766,8 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
     }
 
     if (totalPillEl) {
-        totalPillEl.textContent = `${monthlyTouchedCases} ${monthlyTouchedCases === 1 ? 'Fall' : 'Fälle'} im ${mName}`;
+        totalPillEl.textContent = mName;
+        totalPillEl.title = `${monthlyTouchedCases} Fälle im ${mName} ${currentYear}`;
     }
 
     const totalInProgressOverall = allCases.filter(c => {
@@ -8807,9 +8775,18 @@ function renderBentoMonthlyProgress(allCases, solvedIds) {
         return isCaseInProgress(c.case_id, isSolved);
     }).length;
 
-    if (kpiSolvedEl) kpiSolvedEl.textContent = `${visibleSolvedIds.length} Gelöst`;
-    if (kpiProgressEl) kpiProgressEl.textContent = `${totalInProgressOverall} In Arbeit`;
-    if (kpiDaysEl) kpiDaysEl.textContent = `${activeDaysSet.size} ${activeDaysSet.size === 1 ? 'Lerntag' : 'Lerntage'}`;
+    if (kpiSolvedEl) {
+        kpiSolvedEl.textContent = `${visibleSolvedIds.length}`;
+        if (kpiSolvedEl.parentElement) kpiSolvedEl.parentElement.title = `${visibleSolvedIds.length} gelöst`;
+    }
+    if (kpiProgressEl) {
+        kpiProgressEl.textContent = `${totalInProgressOverall}`;
+        if (kpiProgressEl.parentElement) kpiProgressEl.parentElement.title = `${totalInProgressOverall} in Arbeit`;
+    }
+    if (kpiDaysEl) {
+        kpiDaysEl.textContent = `${activeDaysSet.size}d`;
+        if (kpiDaysEl.parentElement) kpiDaysEl.parentElement.title = `${activeDaysSet.size} Lerntage im ${mName}`;
+    }
 }
 
 window.updateBentoDashboardWidgets = function() {
@@ -8819,36 +8796,35 @@ window.updateBentoDashboardWidgets = function() {
     const solved = safeJsonParse(localStorage.getItem('solved_cases'), []);
     const visibleSolvedCount = allCases.filter(c => solved.includes(c.case_id)).length;
 
-    // 1. DREI KATEGORIE-FORTSCHRITTS-PILLS
+    // 1. DREI KATEGORIE-FORTSCHRITTS-KARTEN (SCHLICHT & MINIMAL)
     const miniContainer = document.getElementById('bento-mini-cards-container');
     if (miniContainer) {
         const superOrder = getSuperFolderOrder().slice(0, 3);
-        const themes = ['theme-primary', 'theme-secondary', 'theme-cyan'];
-        const icons = ['🧠', '⚖️', '🩺'];
 
-        miniContainer.innerHTML = superOrder.map((superTitle, idx) => {
+        miniContainer.innerHTML = superOrder.map((superTitle) => {
             const casesInSuper = allCases.filter(c => {
                 const cat = (c.folder_name || c.metadata?.medical_field || 'Allgemein').trim();
                 return getSuperFolderForCategory(cat) === superTitle;
             });
             const solvedCount = casesInSuper.filter(c => solved.includes(c.case_id)).length;
-            const themeClass = themes[idx % themes.length];
+            const pct = casesInSuper.length > 0 ? Math.round((solvedCount / casesInSuper.length) * 100) : 0;
             const escapedSuper = escapeJsAttr(superTitle);
 
             return `
-                <div class="bento-mini-card" onclick="window.jumpToBentoFolder('${escapedSuper}', true)">
-                    <div class="bento-mini-icon-circle ${themeClass}">${icons[idx % icons.length]}</div>
-                    <div class="bento-mini-meta">
-                        <div class="bento-mini-watched">${solvedCount}/${casesInSuper.length} gelöst</div>
-                        <div class="bento-mini-title" title="${escapeHtml(superTitle)}">${escapeHtml(superTitle)}</div>
+                <div class="bento-mini-card bento-mini-card-clean" onclick="window.jumpToBentoFolder('${escapedSuper}', true)" title="${escapeHtml(superTitle)} · ${solvedCount} von ${casesInSuper.length} gelöst">
+                    <div class="bento-mini-clean-row">
+                        <span class="bento-mini-title">${escapeHtml(superTitle)}</span>
+                        <span class="bento-mini-fraction">${solvedCount}/${casesInSuper.length}</span>
                     </div>
-                    <button type="button" class="bento-dots-btn" onclick="event.stopPropagation(); window.toggleSubjectProgressModal(true);" title="Statistik öffnen">⋮</button>
+                    <div class="bento-mini-progress-track">
+                        <div class="bento-mini-progress-fill" style="width: ${pct}%;"></div>
+                    </div>
                 </div>
             `;
         }).join('');
     }
 
-    // 2. „YOUR LESSON“ TABELLE
+    // 2. „NÄCHSTE FÄLLE“ (OHNE TEXT-OVERLOAD, REINER SR-FARBRAHMEN)
     const tbody = document.getElementById('bento-your-lesson-tbody');
     if (tbody) {
         const sortedForLesson = [...allCases].sort((a, b) => {
@@ -8860,35 +8836,23 @@ window.updateBentoDashboardWidgets = function() {
             return (bActive ? 1 : 0) - (aActive ? 1 : 0);
         });
 
-        const topLessons = sortedForLesson.slice(0, 3);
-        tbody.innerHTML = topLessons.map((c, idx) => {
+        const topLessons = sortedForLesson.slice(0, 4);
+        tbody.innerHTML = topLessons.map((c) => {
             const isSolved = solved.includes(c.case_id);
             const inProgress = isCaseInProgress(c.case_id, isSolved);
             const rawCategory = (c.folder_name || c.metadata?.medical_field || 'Klinik').trim();
             const parsedCat = formatClinicalFolderLabel(rawCategory);
             const safeCaseId = escapeJsAttr(c.case_id);
-            const badgeClass = isSolved ? 'theme-cyan' : (inProgress ? 'theme-secondary' : 'theme-primary');
-            const badgeLabel = isSolved ? '✓ Gelöst · Review' : (inProgress ? '↻ In Arbeit' : escapeHtml(parsedCat.title.slice(0, 20)));
+            const frameClass = isSolved ? 'sr-frame-stable' : (inProgress ? 'sr-frame-watch' : 'sr-frame-new');
 
             return `
-                <tr onclick="window.loadCaseById('${safeCaseId}')">
-                    <td>
-                        <div class="bento-table-mentor-cell">
-                            <div class="bento-avatar-sm" style="background: var(--badge-primary-bg); color: var(--badge-primary-text);">F${idx + 1}</div>
-                            <div>
-                                <div class="bento-media-mentor-name">${escapeHtml(parsedCat.title)}</div>
-                                <div class="bento-media-mentor-role">${escapeHtml(c.metadata?.primary_disease || 'Klinisches Fall-Audit')}</div>
-                            </div>
-                        </div>
+                <tr class="sr-lesson-row ${frameClass}" onclick="window.loadCaseById('${safeCaseId}')" title="${escapeHtml(c.metadata?.title || c.case_id)}">
+                    <td class="sr-lesson-main" colspan="3">
+                        <div class="sr-lesson-title">${escapeHtml(c.metadata?.title || c.case_id)}</div>
+                        <div class="sr-lesson-cat">${escapeHtml(parsedCat.title)}</div>
                     </td>
-                    <td>
-                        <span class="bento-category-pill ${badgeClass}">${badgeLabel}</span>
-                    </td>
-                    <td>
-                        <div class="bento-table-desc">${escapeHtml(c.metadata?.title || c.case_id)}</div>
-                    </td>
-                    <td style="text-align: right;">
-                        <button type="button" class="bento-action-circle-btn" title="Fall starten">↗</button>
+                    <td class="sr-lesson-action">
+                        <span class="sr-lesson-arrow" aria-hidden="true">→</span>
                     </td>
                 </tr>
             `;
@@ -8924,7 +8888,7 @@ window.updateBentoDashboardWidgets = function() {
 
     // 5. BEGRÜSSUNG, AVATAR & USERNAME
     const hour = new Date().getHours();
-    const greetingPrefix = hour < 12 ? 'Good Morning' : (hour < 18 ? 'Good Afternoon' : 'Good Evening');
+    const greetingPrefix = hour < 12 ? 'Guten Morgen' : (hour < 18 ? 'Hallo' : 'Guten Abend');
     const sessionUser = window.currentSessionUser;
     const userEmail = sessionUser?.email || '';
     const metaName = sessionUser?.user_metadata?.display_name || sessionUser?.user_metadata?.full_name || '';
@@ -8947,7 +8911,7 @@ window.updateBentoDashboardWidgets = function() {
     }
 
     const greetingEl = document.getElementById('bento-greeting-title');
-    if (greetingEl) greetingEl.textContent = `${greetingPrefix} ${cleanFirstName} 🔥`;
+    if (greetingEl) greetingEl.textContent = `${greetingPrefix}, ${cleanFirstName}`;
 
     const topNameEl = document.getElementById('bento-top-username');
     if (topNameEl) topNameEl.textContent = displayFullName;
@@ -10563,34 +10527,25 @@ const SpacedRepetitionEngine = (() => {
         const nextVisiteCase = criticalList[0]?.caseObj || watchList[0]?.caseObj || ranked[0]?.caseObj;
         const safeNextId = escapeHtml(nextVisiteCase?.case_id || BUILTIN_DEMO_CASE.case_id).replace(/'/g, "\\'");
 
+        const focusTag = weakConceptEntry
+            ? `<span class="sr-minimal-focus" title="Fokus-Konzept">${escapeHtml(weakConceptEntry[0])}</span>`
+            : '';
+
         container.innerHTML = `
-            <div class="bento-stat-card" style="padding: 14px 18px; margin-top: 14px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; border: 1px solid rgba(56, 189, 248, 0.22);">
-                <div style="display: flex; align-items: center; gap: 12px; min-width: 240px;">
-                    <div style="width: 36px; height: 36px; border-radius: 10px; background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.35); display: flex; align-items: center; justify-content: center; font-size: 1rem;">
-                        🏥
-                    </div>
-                    <div>
-                        <div style="font-size: 0.86rem; font-weight: 800; color: var(--text-main);">
-                            Stations-Visite & Patienten-Monitoring (Spaced Repetition)
-                        </div>
-                        <div style="font-size: 0.74rem; color: ${criticalList.length > 0 ? '#fca5a5' : 'var(--text-muted)'}; margin-top: 2px;">
-                            ⚠️ ${weakConceptText}
-                        </div>
-                    </div>
+            <div class="sr-minimal-bar">
+                <div class="sr-minimal-left">
+                    <span class="sr-minimal-title">Visite</span>
+                    ${focusTag}
                 </div>
 
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                    <span class="case-status-pill" style="background: rgba(239, 68, 68, 0.15); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); padding: 4px 10px; border-radius: 999px; font-size: 0.73rem; font-weight: 700;">
-                        🔴 ${criticalList.length} Kritisch
-                    </span>
-                    <span class="case-status-pill" style="background: rgba(245, 158, 11, 0.15); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); padding: 4px 10px; border-radius: 999px; font-size: 0.73rem; font-weight: 700;">
-                        🟡 ${watchList.length} Überwachung
-                    </span>
-                    <span class="case-status-pill" style="background: rgba(16, 185, 129, 0.15); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); padding: 4px 10px; border-radius: 999px; font-size: 0.73rem; font-weight: 700;">
-                        🟢 ${stableList.length} Stabil
-                    </span>
-                    <button type="button" class="action-btn btn-sm" style="padding: 6px 12px; font-size: 0.75rem;" onclick="window.loadCaseById('${safeNextId}', { resetForReview: ${criticalList.length > 0 || watchList.some(w => w.sr.isDue)} })">
-                        Visite starten ➔
+                <div class="sr-minimal-right">
+                    <div class="sr-dot-legend">
+                        <span class="sr-dot-count is-critical" title="${criticalList.length} Kritisch"><i></i>${criticalList.length}</span>
+                        <span class="sr-dot-count is-watch" title="${watchList.length} Überwachung / Fällig"><i></i>${watchList.length}</span>
+                        <span class="sr-dot-count is-stable" title="${stableList.length} Stabil"><i></i>${stableList.length}</span>
+                    </div>
+                    <button type="button" class="action-btn btn-sm sr-minimal-start-btn" onclick="window.loadCaseById('${safeNextId}', { resetForReview: ${criticalList.length > 0 || watchList.some(w => w.sr.isDue)} })">
+                        Starten
                     </button>
                 </div>
             </div>
@@ -10661,55 +10616,38 @@ window.selectSrFolder = function(folderName) {
         const tbody = document.getElementById('bento-your-lesson-tbody');
         if (tbody) {
             const prioritized = SpacedRepetitionEngine.getPrioritizedCases().slice(0, 4);
-            tbody.innerHTML = prioritized.map(({ caseObj: c, sr }, idx) => {
+            tbody.innerHTML = prioritized.map(({ caseObj: c, sr }) => {
                 const rawCategory = (c.folder_name || c.metadata?.medical_field || 'Klinik').trim();
                 const parsedCat = formatClinicalFolderLabel(rawCategory);
                 const safeCaseId = escapeHtml(c.case_id).replace(/'/g, "\\'");
 
-                let badgeClass = 'theme-primary';
-                let statusText = `Box ${sr.box} · Neu`;
+                let frameClass = 'sr-frame-new';
+                let statusTooltip = `Box ${sr.box} · Neu`;
 
                 if (sr.triageState === 'critical') {
-                    badgeClass = 'theme-secondary';
-                    statusText = `🔴 Box ${sr.box} · Kritisch`;
-                } else if (sr.isDue) {
-                    badgeClass = 'theme-secondary';
-                    statusText = `⚡ Box ${sr.box} · Fällig`;
-                } else if (sr.inProgress) {
-                    badgeClass = 'theme-cyan';
-                    statusText = `↻ Box ${sr.box} · In Arbeit`;
-                } else if (sr.isSolved) {
-                    badgeClass = 'theme-cyan';
-                    statusText = `🟢 Box ${sr.box} · Stabil`;
+                    frameClass = 'sr-frame-critical';
+                    statusTooltip = `Box ${sr.box} · Kritisch`;
+                } else if (sr.isDue || sr.triageState === 'watch' || sr.inProgress) {
+                    frameClass = 'sr-frame-watch';
+                    statusTooltip = sr.isDue ? `Box ${sr.box} · Fällig` : `Box ${sr.box} · Überwachung`;
+                } else if (sr.isSolved || sr.triageState === 'stable') {
+                    frameClass = 'sr-frame-stable';
+                    statusTooltip = `Box ${sr.box} · Stabil`;
                 }
 
-                const conceptHint = sr.topStruggleConcept
-                    ? ` · ⚠️ ${escapeHtml(sr.topStruggleConcept)}`
-                    : '';
-
+                const conceptTooltip = sr.topStruggleConcept ? ` · Fokus: ${sr.topStruggleConcept}` : '';
                 const shouldResetForReview = sr.isSolved && (sr.isDue || sr.triageState === 'critical');
 
                 return `
-                    <tr onclick="window.loadCaseById('${safeCaseId}', { resetForReview: ${shouldResetForReview} })">
-                        <td>
-                            <div class="bento-table-mentor-cell">
-                                <div class="bento-avatar-sm" style="background: var(--badge-primary-bg); color: var(--badge-primary-text);">L${idx + 1}</div>
-                                <div>
-                                    <div class="bento-media-mentor-name">${escapeHtml(parsedCat.title)}</div>
-                                    <div class="bento-media-mentor-role">${escapeHtml(c.metadata?.primary_disease || 'Klinisches Fall-Audit')}</div>
-                                </div>
-                            </div>
+                    <tr class="sr-lesson-row ${frameClass}"
+                        onclick="window.loadCaseById('${safeCaseId}', { resetForReview: ${shouldResetForReview} })"
+                        title="${escapeHtml(statusTooltip + conceptTooltip)}">
+                        <td class="sr-lesson-main" colspan="3">
+                            <div class="sr-lesson-title">${escapeHtml(c.metadata?.title || c.case_id)}</div>
+                            <div class="sr-lesson-cat">${escapeHtml(parsedCat.title)}</div>
                         </td>
-                        <td>
-                            <span class="bento-category-pill ${badgeClass}" title="Leitner-Box ${sr.box} (Prioritäts-Score: ${Math.round(sr.priorityScore)})">
-                                ${statusText}${conceptHint}
-                            </span>
-                        </td>
-                        <td>
-                            <div class="bento-table-desc">${escapeHtml(c.metadata?.title || c.case_id)}</div>
-                        </td>
-                        <td style="text-align: right;">
-                            <button type="button" class="bento-action-circle-btn" title="${shouldResetForReview ? 'Leitner-Review starten' : 'Fall öffnen'}">↗</button>
+                        <td class="sr-lesson-action">
+                            <span class="sr-lesson-arrow" aria-hidden="true">→</span>
                         </td>
                     </tr>
                 `;
