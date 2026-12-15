@@ -1657,16 +1657,15 @@ function ensureMobileResponsiveStyles() {
                 text-overflow: ellipsis;
             }
 
-            /* --- BENTO "YOUR LESSON" TABELLE: Horizontal scrollbar --- */
+            /* --- BENTO "YOUR LESSON" KARTEN: 1-spaltig ohne Tabellen-Überlauf --- */
             .bento-lesson-table-card {
-                overflow-x: auto !important;
-                -webkit-overflow-scrolling: touch;
-                padding: 10px !important;
+                overflow-x: visible !important;
+                padding: 0 !important;
             }
 
             .bento-lesson-table-card table {
-                min-width: 520px;
-                width: 100%;
+                min-width: 0 !important;
+                width: 100% !important;
             }
 
             .bento-table-desc {
@@ -3948,23 +3947,45 @@ window.triggerHaptic = function(ms = 8) {
     }
 };
 
-window.toggleSidebar = function() {
+window.closeAllMobileDrawers = function() {
     const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar');
     const overlay = document.querySelector('.sidebar-overlay');
+    if (sidebar) {
+        sidebar.classList.remove('open');
+        if ('inert' in sidebar) sidebar.inert = false;
+        sidebar.removeAttribute('inert');
+        sidebar.setAttribute('aria-hidden', 'false');
+    }
+    document.body.classList.remove('bento-right-force-open', 'mc-drawer-open');
+    if (overlay) overlay.classList.remove('active');
+};
+
+window.toggleSidebar = function(forceOpen) {
+    const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar');
+    const overlay = document.querySelector('.sidebar-overlay');
+    if (!sidebar) return;
+
+    // Desktop-Collapse-Sperre auf Mobile/Tablet zwingend aufheben (verhindert inert-Blockade)
+    document.body.classList.remove('mc-left-sidebar-hidden', 'mc-sidebar-hidden');
+    if ('inert' in sidebar) sidebar.inert = false;
+    sidebar.removeAttribute('inert');
+    sidebar.setAttribute('aria-hidden', 'false');
 
     // Falls auf Mobile das rechte Statistik-Panel offen war, dieses zuerst schließen
-    if (document.body.classList.contains('bento-right-force-open')) {
-        document.body.classList.remove('bento-right-force-open');
-        if (sidebar && !sidebar.classList.contains('open')) {
-            if (overlay) overlay.classList.remove('active');
-            window.triggerHaptic(6);
-            return;
-        }
+    if (document.body.classList.contains('bento-right-force-open') && forceOpen !== true) {
+        window.closeAllMobileDrawers();
+        window.triggerHaptic(6);
+        return;
     }
 
-    if (sidebar) sidebar.classList.toggle('open');
-    const isAnyOpen = (sidebar && sidebar.classList.contains('open')) || document.body.classList.contains('bento-right-force-open');
-    if (overlay) overlay.classList.toggle('active', isAnyOpen);
+    document.body.classList.remove('bento-right-force-open');
+
+    const isNowOpen = typeof forceOpen === 'boolean'
+        ? sidebar.classList.toggle('open', forceOpen)
+        : sidebar.classList.toggle('open');
+
+    document.body.classList.toggle('mc-drawer-open', isNowOpen);
+    if (overlay) overlay.classList.toggle('active', isNowOpen);
     window.triggerHaptic(6);
 };
 
@@ -4021,11 +4042,15 @@ window.switchTab = function(tab, el) {
         }
     });
 
-  const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar') || document.querySelector('aside');
-    const overlay = document.querySelector('.sidebar-overlay');
-    if (sidebar) sidebar.classList.remove('open');
-    document.body.classList.remove('bento-right-force-open');
-    if (overlay) overlay.classList.remove('active');
+    if (typeof window.closeAllMobileDrawers === 'function') {
+        window.closeAllMobileDrawers();
+    } else {
+        const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar') || document.querySelector('.sidebar') || document.querySelector('aside');
+        const overlay = document.querySelector('.sidebar-overlay');
+        if (sidebar) sidebar.classList.remove('open');
+        document.body.classList.remove('bento-right-force-open', 'mc-drawer-open');
+        if (overlay) overlay.classList.remove('active');
+    }
 
     const navPlayer = document.getElementById('nav-player');
     if (navPlayer) navPlayer.style.display = (tab === 'player') ? 'flex' : 'none';
@@ -4323,6 +4348,7 @@ window.setBentoFolderProgressScope = function(scope) {
 window.jumpToBentoFolder = function(folderName, isSuperFolder = false) {
     if (!folderName) return;
     if (typeof window.triggerHaptic === 'function') window.triggerHaptic(8);
+    if (typeof window.closeAllMobileDrawers === 'function') window.closeAllMobileDrawers();
 
     // Falls wir gerade nicht auf dem Dashboard sind, erst zum Dashboard wechseln
     const dashView = document.getElementById('dashboard-view');
@@ -8788,6 +8814,7 @@ window.toggleRightBentoPanel = function(forceState) {
             ? document.body.classList.toggle('bento-right-force-open', forceState)
             : document.body.classList.toggle('bento-right-force-open');
 
+        document.body.classList.toggle('mc-drawer-open', isNowOpen);
         if (overlay) overlay.classList.toggle('active', isNowOpen);
         if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
         return;
@@ -12564,7 +12591,7 @@ const SidebarCollapseEngine = (() => {
         const style = document.createElement('style');
         style.id = 'mc-left-sidebar-collapse-css';
         style.textContent = `
-            @media (min-width: 769px) {
+            @media (min-width: 1025px) {
                 sidebar,
                 .bento-left-sidebar,
                 #sidebar {
@@ -12678,7 +12705,7 @@ const SidebarCollapseEngine = (() => {
                 }
             }
 
-            @media (max-width: 768px) {
+            @media (max-width: 1024px) {
                 .mc-sidebar-edge-toggle {
                     display: none !important;
                 }
@@ -12698,9 +12725,19 @@ const SidebarCollapseEngine = (() => {
     function applyState(sidebarEl, toggleBtn, isHidden, { persist = true, notifyResize = true } = {}) {
         if (!sidebarEl) return;
 
+        // Auf Mobile & Tablet (<= 1024px) darf Desktop-Collapse die Sidebar NIEMALS inert setzen!
+        if (window.innerWidth <= 1024) {
+            document.body.classList.remove(HIDDEN_CLASS);
+            if ('inert' in sidebarEl) sidebarEl.inert = false;
+            sidebarEl.removeAttribute('inert');
+            sidebarEl.setAttribute('aria-hidden', 'false');
+            return;
+        }
+
         if (!isHidden) {
             document.body.classList.remove(HIDDEN_CLASS);
             if ('inert' in sidebarEl) sidebarEl.inert = false;
+            sidebarEl.removeAttribute('inert');
             sidebarEl.setAttribute('aria-hidden', 'false');
             requestAnimationFrame(() => measureOpenSidebarWidth(sidebarEl));
         } else {
@@ -12786,8 +12823,15 @@ const SidebarCollapseEngine = (() => {
         });
 
         window.addEventListener('resize', () => {
-            if (!document.body.classList.contains(HIDDEN_CLASS)) {
-                measureOpenSidebarWidth(sidebarEl);
+            if (window.innerWidth <= 1024) {
+                document.body.classList.remove(HIDDEN_CLASS);
+                if ('inert' in sidebarEl) sidebarEl.inert = false;
+                sidebarEl.removeAttribute('inert');
+                sidebarEl.setAttribute('aria-hidden', 'false');
+            } else {
+                let wantHidden = false;
+                try { wantHidden = localStorage.getItem(STORAGE_KEY) === '1'; } catch (_e) {}
+                applyState(sidebarEl, toggleBtn, wantHidden, { persist: false, notifyResize: false });
             }
         });
 
@@ -13089,3 +13133,143 @@ const ExecutiveUIEngine = (() => {
 })();
 
 ExecutiveUIEngine.init();
+// ==========================================================================
+// 28. MOBILE PARITY ENGINE V1.0 (TOUCH-SAFE NAV, SWIPE-TO-CLOSE & DRAG GUARD)
+// ==========================================================================
+const MobileParityEngine = (() => {
+    const isTouchViewport = () =>
+        window.innerWidth <= 1024 ||
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+
+    function disableTouchDragInterference() {
+        if (!isTouchViewport()) return;
+        document.querySelectorAll(
+            '#bookshelf-container [draggable="true"], #super-folders-wrapper [draggable="true"]'
+        ).forEach(el => {
+            el.setAttribute('draggable', 'false');
+        });
+    }
+
+    function ensureMobileCloseButton() {
+        const brand = document.querySelector('.bento-left-sidebar .brand');
+        if (!brand || brand.querySelector('.mc-mobile-sidebar-close')) return;
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'mc-mobile-sidebar-close';
+        closeBtn.setAttribute('aria-label', 'Menü schliessen');
+        closeBtn.textContent = '✕';
+        closeBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (typeof window.closeAllMobileDrawers === 'function') {
+                window.closeAllMobileDrawers();
+            } else if (typeof window.toggleSidebar === 'function') {
+                window.toggleSidebar(false);
+            }
+        });
+        brand.appendChild(closeBtn);
+    }
+
+    function bindSidebarTouchDelegation() {
+        const sidebar = document.querySelector('sidebar') || document.querySelector('.bento-left-sidebar');
+        if (!sidebar || sidebar.dataset.mobileNavBound === 'true') return;
+        sidebar.dataset.mobileNavBound = 'true';
+
+        // Sicherheitsnetz: Garantiert, dass Taps auf Kategorien/Views im linken Menü immer umschalten
+        sidebar.addEventListener('click', (e) => {
+            const navItem = e.target.closest('.nav-item[data-view]');
+            if (!navItem) return;
+
+            const viewName = navItem.getAttribute('data-view');
+            if (!viewName) return;
+
+            setTimeout(() => {
+                if (typeof window.closeAllMobileDrawers === 'function') {
+                    window.closeAllMobileDrawers();
+                }
+                const mainWrapper = document.querySelector('.main-wrapper');
+                if (mainWrapper) mainWrapper.scrollTop = 0;
+
+                const viewEl = document.getElementById(`${viewName}-view`);
+                if (viewEl && (viewEl.classList.contains('hidden') || viewEl.style.display === 'none')) {
+                    if (typeof window.switchTab === 'function') {
+                        window.switchTab(viewName, navItem);
+                    }
+                }
+            }, 0);
+        });
+
+        // Swipe nach links schliesst die linke Sidebar
+        let startX = 0;
+        let startY = 0;
+        sidebar.addEventListener('touchstart', (e) => {
+            const t = e.touches?.[0];
+            if (!t) return;
+            startX = t.clientX;
+            startY = t.clientY;
+        }, { passive: true });
+
+        sidebar.addEventListener('touchend', (e) => {
+            const t = e.changedTouches?.[0];
+            if (!t || !sidebar.classList.contains('open')) return;
+            const dx = t.clientX - startX;
+            const dy = Math.abs(t.clientY - startY);
+            if (dx < -55 && dy < 60 && typeof window.closeAllMobileDrawers === 'function') {
+                window.closeAllMobileDrawers();
+            }
+        }, { passive: true });
+
+        // Swipe nach rechts schliesst die rechte Statistik-Sidebar
+        const rightSidebar = document.getElementById('bento-right-sidebar');
+        if (rightSidebar) {
+            let rStartX = 0;
+            let rStartY = 0;
+            rightSidebar.addEventListener('touchstart', (e) => {
+                const t = e.touches?.[0];
+                if (!t) return;
+                rStartX = t.clientX;
+                rStartY = t.clientY;
+            }, { passive: true });
+
+            rightSidebar.addEventListener('touchend', (e) => {
+                const t = e.changedTouches?.[0];
+                if (!t || !document.body.classList.contains('bento-right-force-open')) return;
+                const dx = t.clientX - rStartX;
+                const dy = Math.abs(t.clientY - rStartY);
+                if (dx > 55 && dy < 60 && typeof window.closeAllMobileDrawers === 'function') {
+                    window.closeAllMobileDrawers();
+                }
+            }, { passive: true });
+        }
+    }
+
+    function init() {
+        const boot = () => {
+            ensureMobileCloseButton();
+            bindSidebarTouchDelegation();
+            disableTouchDragInterference();
+
+            const origRender = window.renderDashboardCases;
+            if (typeof origRender === 'function' && !origRender._mobileDragGuarded) {
+                const wrapped = function() {
+                    const res = origRender.apply(this, arguments);
+                    disableTouchDragInterference();
+                    return res;
+                };
+                wrapped._mobileDragGuarded = true;
+                window.renderDashboardCases = wrapped;
+            }
+        };
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', boot);
+        } else {
+            boot();
+        }
+    }
+
+    return { init };
+})();
+
+MobileParityEngine.init();
