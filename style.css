@@ -5520,10 +5520,9 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
 [data-theme="tropical"] .friends-goal-bar {
     background: rgba(100, 116, 139, 0.16) !important;
 }
-
 /* ==========================================================================
-   MEDCHECK – SOLITAIRE ASSOCIATIONS JOURNEY V5.2 (ULTRA HD 1:1 EDITION)
-   Ersetzt Sektion 25 in style.css (oder als css/solitaire-saj.css einbinden)
+   MEDCHECK – SOLITAIRE ASSOCIATIONS JOURNEY V5.3 (ULTRA SMOOTH MOBILE & IPAD)
+   Ersetzt Sektion 25 in style.css (oder als css/solitaire-saj-v2.css einbinden)
    ========================================================================== */
 
 :root {
@@ -5652,16 +5651,10 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     color: #ffffff;
     background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
     box-shadow: 0 4px 0 #0369a1, 0 8px 18px rgba(2, 132, 199, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.4);
-    transition: transform 0.16s var(--saj-spring), box-shadow 0.16s ease, filter 0.16s ease;
+    transition: transform 0.16s var(--saj-spring), box-shadow 0.16s ease;
 }
-.saj-btn-emerald:hover {
-    transform: translateY(-2px);
-    filter: brightness(1.06);
-}
-.saj-btn-emerald:active {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 #0369a1, 0 2px 6px rgba(2, 132, 199, 0.3);
-}
+.saj-btn-emerald:hover { transform: translateY(-2px); }
+.saj-btn-emerald:active { transform: translateY(2px); box-shadow: 0 1px 0 #0369a1; }
 
 .saj-btn-gold {
     display: inline-flex;
@@ -5694,14 +5687,13 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     font-size: 0.78rem;
     font-family: inherit;
     cursor: pointer;
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.16);
     border: 1px solid rgba(255, 255, 255, 0.28);
     color: #ffffff;
-    backdrop-filter: blur(8px);
     transition: background 0.16s ease, transform 0.16s ease;
 }
 .saj-btn-glass:hover {
-    background: rgba(255, 255, 255, 0.24);
+    background: rgba(255, 255, 255, 0.26);
     transform: translateY(-1px);
 }
 
@@ -5829,12 +5821,11 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     flex-direction: column;
     justify-content: space-between;
     gap: 10px;
-    transition: transform 0.2s var(--saj-spring), border-color 0.18s ease, box-shadow 0.2s ease;
+    transition: transform 0.2s var(--saj-spring), border-color 0.18s ease;
 }
 .saj-deck-card:hover {
     transform: translateY(-2px);
     border-color: #10b981;
-    box-shadow: 0 10px 24px -8px rgba(16, 185, 129, 0.24);
 }
 .saj-deck-meta-row {
     display: flex;
@@ -5901,9 +5892,9 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     color: #ffffff;
     background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
     box-shadow: 0 3px 0 #14532d, inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    transition: transform 0.15s var(--saj-spring), filter 0.15s ease;
+    transition: transform 0.15s var(--saj-spring);
 }
-.saj-deck-play-btn:hover { transform: translateY(-1px); filter: brightness(1.07); }
+.saj-deck-play-btn:hover { transform: translateY(-1px); }
 .saj-deck-play-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #14532d; }
 
 .saj-icon-mini-btn {
@@ -5918,7 +5909,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     align-items: center;
     justify-content: center;
     font-size: 0.78rem;
-    transition: all 0.15s ease;
+    transition: border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 .saj-icon-mini-btn:hover {
     border-color: #38bdf8;
@@ -5932,7 +5923,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
 }
 
 /* ==========================================================================
-   02. 1:1 SOLITAIRE ASSOCIATIONS JOURNEY – ULTRA HD EMERALD FELT STAGE
+   02. 1:1 SOLITAIRE ASSOCIATIONS JOURNEY – GPU-OPTIMIERTE EMERALD FELT STAGE
    ========================================================================== */
 .saj-stage {
     position: relative;
@@ -5944,37 +5935,28 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    /* Reines, GPU-freundliches Filz-Licht ohne teuren SVG-feTurbulence-Filter */
     background:
-        radial-gradient(ellipse 85% 75% at 50% 34%, var(--saj-felt-top) 0%, var(--saj-felt-mid) 46%, var(--saj-felt-deep) 82%, var(--saj-felt-edge) 100%) !important;
+        radial-gradient(ellipse 72% 48% at 50% 24%, rgba(110, 231, 183, 0.14) 0%, transparent 65%),
+        radial-gradient(ellipse 88% 78% at 50% 34%, var(--saj-felt-top) 0%, var(--saj-felt-mid) 46%, var(--saj-felt-deep) 82%, var(--saj-felt-edge) 100%) !important;
     border: 3px solid #093b23;
     box-shadow:
-        0 20px 50px rgba(0, 0, 0, 0.45),
-        inset 0 0 80px rgba(0, 0, 0, 0.28),
+        0 18px 42px rgba(0, 0, 0, 0.42),
+        inset 0 0 64px rgba(0, 0, 0, 0.24),
         inset 0 1px 0 rgba(255, 255, 255, 0.18);
     color: #ffffff !important;
     user-select: none;
     -webkit-user-select: none;
     touch-action: manipulation;
     isolation: isolate;
-}
-
-/* Subtile Vektor-Filz-Mikrotextur (Retina-scharf) */
-.saj-stage::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.085;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.9'/%3E%3C/svg%3E");
-    mix-blend-mode: overlay;
+    contain: layout style paint;
 }
 
 /* Combo-Flow Gold-Aura ab 3er Streak */
 .saj-stage.is-combo-flow {
     box-shadow:
-        0 20px 50px rgba(0, 0, 0, 0.48),
-        inset 0 0 60px rgba(250, 204, 21, 0.22),
+        0 18px 42px rgba(0, 0, 0, 0.45),
+        inset 0 0 54px rgba(250, 204, 21, 0.2),
         inset 0 0 0 2px rgba(253, 224, 71, 0.45);
 }
 
@@ -5990,7 +5972,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     z-index: 9500 !important;
 }
 
-/* Retina Canvas FX Overlay */
+/* Retina Canvas FX Overlay (eigenes GPU-Layer) */
 .saj-fx-canvas {
     position: absolute;
     inset: 0;
@@ -5998,6 +5980,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     height: 100%;
     pointer-events: none;
     z-index: 80;
+    transform: translateZ(0);
 }
 
 /* ==========================================================================
@@ -6021,7 +6004,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     min-width: 0;
 }
 
-/* Das originale hängende hellgrüne Moves-Banner (Ribbon/Pennant) */
+/* Das originale hängende hellgrüne Moves-Banner */
 .saj-moves-banner {
     position: relative;
     min-width: 68px;
@@ -6031,42 +6014,42 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     border-top: none;
     border-radius: 0 0 18px 18px;
     box-shadow:
-        0 6px 0 #267c19,
-        0 10px 20px rgba(0, 0, 0, 0.34),
-        inset 0 -3px 6px rgba(255, 255, 255, 0.32);
+        0 5px 0 #267c19,
+        0 8px 16px rgba(0, 0, 0, 0.3),
+        inset 0 -3px 6px rgba(255, 255, 255, 0.3);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     line-height: 1;
     transform-origin: top center;
-    transition: transform 0.25s var(--saj-spring), background 0.25s ease;
+    transition: transform 0.22s var(--saj-spring);
 }
 
 .saj-moves-banner.is-bounce {
-    animation: sajBannerBounce 0.38s var(--saj-spring);
+    animation: sajBannerBounce 0.34s var(--saj-spring);
 }
 @keyframes sajBannerBounce {
-    0%   { transform: scaleY(1); }
-    35%  { transform: scaleY(1.12) scaleX(0.96); }
-    70%  { transform: scaleY(0.95) scaleX(1.03); }
-    100% { transform: scaleY(1); }
+    0%   { transform: scale3d(1, 1, 1); }
+    35%  { transform: scale3d(0.96, 1.1, 1); }
+    70%  { transform: scale3d(1.03, 0.96, 1); }
+    100% { transform: scale3d(1, 1, 1); }
 }
 
 .saj-moves-banner.is-warning {
     background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%);
     border-color: #fef9c3;
-    box-shadow: 0 6px 0 #b45309, 0 10px 20px rgba(0, 0, 0, 0.36);
+    box-shadow: 0 5px 0 #b45309, 0 8px 16px rgba(0, 0, 0, 0.32);
 }
 .saj-moves-banner.is-critical {
     background: linear-gradient(180deg, #fca5a5 0%, #ef4444 100%);
     border-color: #fee2e2;
-    box-shadow: 0 6px 0 #991b1b, 0 10px 20px rgba(239, 68, 68, 0.45);
+    box-shadow: 0 5px 0 #991b1b, 0 8px 16px rgba(239, 68, 68, 0.38);
     animation: sajPulseCrit 0.9s ease-in-out infinite alternate;
 }
 @keyframes sajPulseCrit {
-    from { transform: scale(1); }
-    to   { transform: scale(1.05); }
+    from { transform: scale3d(1, 1, 1); }
+    to   { transform: scale3d(1.04, 1.04, 1); }
 }
 
 .saj-moves-num {
@@ -6088,7 +6071,6 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
 }
 .saj-moves-banner.is-critical .saj-moves-lbl { color: #fef2f2; }
 
-/* Mittlere Status-Pills */
 .saj-topbar-center {
     display: flex;
     align-items: center;
@@ -6105,9 +6087,8 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     gap: 5px;
     padding: 5px 11px;
     border-radius: 999px;
-    background: rgba(6, 46, 27, 0.62);
+    background: rgba(6, 46, 27, 0.68);
     border: 1.5px solid rgba(167, 243, 208, 0.28);
-    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
     font-size: 0.75rem;
     font-weight: 800;
     color: #ecfdf5;
@@ -6118,8 +6099,8 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
     border-color: #fef08a;
     color: #ffffff;
-    box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
-    animation: sajPopIn 0.3s var(--saj-spring);
+    box-shadow: 0 2px 12px rgba(251, 191, 36, 0.45);
+    animation: sajPopIn 0.28s var(--saj-spring);
 }
 
 .saj-deck-title-chip {
@@ -6132,7 +6113,6 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     text-overflow: ellipsis;
 }
 
-/* Rechte kompakte Steuertasten */
 .saj-topbar-right {
     display: flex;
     align-items: center;
@@ -6145,7 +6125,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     height: 32px;
     padding: 0 10px;
     border-radius: 10px;
-    background: rgba(7, 50, 29, 0.68);
+    background: rgba(7, 50, 29, 0.72);
     border: 1.5px solid rgba(167, 243, 208, 0.28);
     color: #ecfdf5;
     font-size: 0.74rem;
@@ -6156,13 +6136,12 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     align-items: center;
     justify-content: center;
     gap: 5px;
-    transition: transform 0.15s var(--saj-spring), background 0.15s ease, border-color 0.15s ease;
+    transition: transform 0.14s var(--saj-spring), background 0.14s ease;
     white-space: nowrap;
 }
 .saj-top-btn:hover {
-    background: rgba(16, 85, 50, 0.9);
+    background: rgba(16, 85, 50, 0.92);
     border-color: rgba(167, 243, 208, 0.65);
-    transform: translateY(-1px);
 }
 .saj-top-btn.is-active {
     background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
@@ -6176,12 +6155,12 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     box-shadow: 0 2px 0 #0369a1;
 }
 
-/* Floating Toast innerhalb des Spieltischs */
+/* Floating Toast innerhalb des Spieltischs (ohne teures backdrop-filter auf Mobile!) */
 .saj-toast-bar {
     position: absolute;
     top: 52px;
     left: 50%;
-    transform: translateX(-50%) translateY(-8px);
+    transform: translate3d(-50%, -8px, 0);
     z-index: 65;
     max-width: min(92%, 620px);
     padding: 8px 16px;
@@ -6192,28 +6171,27 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     text-align: center;
     opacity: 0;
     pointer-events: none;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    transition: opacity 0.22s ease, transform 0.26s var(--saj-spring);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    transition: opacity 0.2s ease, transform 0.22s var(--saj-spring);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+    will-change: opacity, transform;
 }
 .saj-toast-bar.is-visible {
     opacity: 1;
-    transform: translateX(-50%) translateY(0);
+    transform: translate3d(-50%, 0, 0);
     pointer-events: auto;
 }
 .saj-toast-bar.positive {
-    background: rgba(6, 78, 59, 0.94);
+    background: rgba(6, 78, 59, 0.96);
     border: 1.5px solid #34d399;
     color: #ecfdf5;
 }
 .saj-toast-bar.error {
-    background: rgba(127, 29, 29, 0.95);
+    background: rgba(127, 29, 29, 0.96);
     border: 1.5px solid #f87171;
     color: #fef2f2;
 }
 .saj-toast-bar.neutral {
-    background: rgba(15, 23, 42, 0.94);
+    background: rgba(15, 23, 42, 0.96);
     border: 1.5px solid #38bdf8;
     color: #e0f2fe;
 }
@@ -6233,6 +6211,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     padding: 6px 10px 4px 10px;
     gap: 10px;
     overflow: hidden;
+    contain: layout style;
 }
 
 .saj-upper-row {
@@ -6254,7 +6233,6 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     min-height: 0;
 }
 
-/* Kompakter Mobile-3x2-Modus optional umschaltbar */
 .saj-stage.is-mobile-3x2 .saj-board-area {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
@@ -6275,6 +6253,9 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     padding: 0 8px;
     flex-shrink: 0;
 }
+.saj-completed-ribbon:empty {
+    display: none;
+}
 .saj-completed-chip {
     display: inline-flex;
     align-items: center;
@@ -6287,10 +6268,10 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     font-size: 0.67rem;
     font-weight: 900;
     cursor: pointer;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
-    transition: transform 0.16s var(--saj-spring);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+    transition: transform 0.14s var(--saj-spring);
 }
-.saj-completed-chip:hover { transform: scale(1.06); }
+.saj-completed-chip:hover { transform: scale3d(1.05, 1.05, 1); }
 
 /* ==========================================================================
    05. SLOTS (STOCK, WASTE, 4 FOUNDATIONS, EMPTY TABLEAU)
@@ -6305,15 +6286,15 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
 }
 
 .saj-slot-recessed {
-    background: rgba(5, 42, 24, 0.42);
+    background: rgba(5, 42, 24, 0.44);
     border: 2px solid rgba(167, 243, 208, 0.22);
-    box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.32);
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.28);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
-    transition: transform 0.18s var(--saj-spring), border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    transition: transform 0.16s var(--saj-spring), border-color 0.16s ease, background 0.16s ease;
 }
 
 /* Stock-Slot */
@@ -6321,10 +6302,8 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     cursor: pointer;
     touch-action: none;
 }
-.saj-stock-slot:hover { transform: translateY(-2px); }
-.saj-stock-slot:active { transform: scale(0.97); }
+.saj-stock-slot:active { transform: scale3d(0.97, 0.97, 1); }
 
-/* 3D Deck-Dicke unter dem Nachziehstapel */
 .saj-stock-depth {
     width: 100%;
     height: 100%;
@@ -6332,8 +6311,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     box-shadow:
         0 3px 0 #d6e2f5,
         0 5px 0 #1d4ed8,
-        0 7px 0 #cbd5e1,
-        0 10px 22px rgba(0, 0, 0, 0.38);
+        0 8px 16px rgba(0, 0, 0, 0.32);
 }
 
 .saj-stock-badge {
@@ -6353,7 +6331,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.25);
     z-index: 5;
 }
 
@@ -6374,16 +6352,14 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
 }
 
 /* Waste-Slot */
-.saj-waste-slot {
-    position: relative;
-}
+.saj-waste-slot { position: relative; }
 .saj-waste-under-ghost {
     position: absolute;
     inset: 0;
     border-radius: var(--saj-radius);
     background: #f1f5f9;
     border: 1.5px solid #cbd5e1;
-    transform: translate(-3px, 2px);
+    transform: translate3d(-3px, 2px, 0);
     opacity: 0.65;
     pointer-events: none;
 }
@@ -6399,20 +6375,14 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     gap: 4px;
     padding: 6px;
 }
-.saj-foundation-slot.is-empty:hover {
-    border-color: #fde047;
-    background: rgba(253, 224, 71, 0.16);
-    transform: translateY(-2px);
-}
 .saj-foundation-crown-ghost {
     font-size: clamp(1.15rem, 2.2vw, 1.6rem);
-    filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35));
-    opacity: 0.82;
+    opacity: 0.85;
 }
 .saj-foundation-empty-lbl {
     font-size: clamp(0.5rem, 0.85vw, 0.62rem);
     font-weight: 800;
-    color: rgba(254, 249, 195, 0.78);
+    color: rgba(254, 249, 195, 0.8);
     line-height: 1.2;
 }
 
@@ -6427,8 +6397,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     text-align: center;
     box-shadow:
         0 3px 0 #d97706,
-        0 6px 0 rgba(180, 83, 9, 0.55),
-        0 10px 22px rgba(0, 0, 0, 0.36),
+        0 7px 14px rgba(0, 0, 0, 0.3),
         inset 0 1px 0 #ffffff;
     overflow: hidden;
 }
@@ -6485,13 +6454,13 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     height: 100%;
     border-radius: 999px;
     background: linear-gradient(90deg, #10b981, #34d399);
-    transition: width 0.35s var(--saj-spring);
+    transition: width 0.3s var(--saj-spring);
 }
 .saj-found-last-term {
     font-size: clamp(0.48rem, 0.72vw, 0.59rem);
     font-weight: 700;
     color: #475569;
-    background: rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.88);
     border: 1px solid rgba(203, 213, 225, 0.9);
     border-radius: 6px;
     padding: 2px 5px;
@@ -6512,17 +6481,16 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     flex-direction: column;
     align-items: center;
     border-radius: var(--saj-radius);
-    transition: background 0.16s ease, box-shadow 0.16s ease;
+    transition: background 0.14s ease, box-shadow 0.14s ease;
 }
 
 .saj-card-wrap {
     width: var(--saj-card-w);
     position: relative;
     flex-shrink: 0;
-    transition: transform 0.2s var(--saj-spring);
+    transition: transform 0.18s var(--saj-spring);
 }
 
-/* Verdeckte Karte im Treppen-Tableau */
 .saj-card-wrap.is-facedown {
     height: var(--saj-overlap-down);
     overflow: visible;
@@ -6532,13 +6500,11 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     height: var(--saj-card-h);
 }
 
-/* Offene bedeckte Karte */
 .saj-card-wrap.is-covered-up {
     height: var(--saj-overlap-up);
     overflow: visible;
 }
 
-/* Die eigentliche 5:7 Hochkant-Spielkarte */
 .saj-card {
     width: var(--saj-card-w);
     height: var(--saj-card-h);
@@ -6549,8 +6515,8 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    transform-style: preserve-3d;
     backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
 }
 
 /* 1:1 KÖNIGSBLAUER ARGYLE-KARTENRÜCKEN (Vektor-SVG, Retina-perfekt!) */
@@ -6558,7 +6524,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     background: #ffffff;
     padding: 4px;
     border: 1.5px solid #e2e8f0;
-    box-shadow: 0 3px 0 #cbd5e1, 0 6px 14px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 3px 0 #cbd5e1, 0 5px 10px rgba(0, 0, 0, 0.26);
 }
 
 .saj-card-back-pattern {
@@ -6569,7 +6535,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     background-color: #1d4ed8;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%231d4ed8'/%3E%3Cpath d='M12 0L24 12L12 24L0 12Z' fill='%232563eb'/%3E%3Cpath d='M12 3L21 12L12 21L3 12Z' fill='none' stroke='%2360a5fa' stroke-opacity='0.45' stroke-width='0.9'/%3E%3Cpath d='M0 0L24 24M24 0L0 24' stroke='%2393c5fd' stroke-opacity='0.22' stroke-width='0.7'/%3E%3Ccircle cx='12' cy='12' r='1.7' fill='%23dbeafe' fill-opacity='0.7'/%3E%3C/svg%3E");
     background-size: 20px 20px;
-    box-shadow: inset 0 0 18px rgba(15, 23, 42, 0.4);
+    box-shadow: inset 0 0 14px rgba(15, 23, 42, 0.36);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -6586,7 +6552,6 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     justify-content: center;
     font-size: 0.85rem;
     color: #ffffff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
 /* 1:1 PORZELLAN-WEISSE BEGRIFFS-KARTE */
@@ -6596,10 +6561,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     border-top: 3.5px solid var(--cat-color, #2563eb);
     padding: 6px 6px 5px 6px;
     color: #0f172a;
-    box-shadow:
-        0 3px 0 #cbd5e1,
-        0 7px 16px rgba(0, 0, 0, 0.28),
-        inset 0 1px 0 #ffffff;
+    box-shadow: 0 3px 0 #cbd5e1, 0 6px 12px rgba(0, 0, 0, 0.24);
 }
 
 /* 1:1 GOLD-UMRANDETE KRANKHEITSBILD-KARTE (👑) */
@@ -6608,29 +6570,41 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     border: 2.5px solid #f59e0b;
     padding: 6px 6px 5px 6px;
     color: #451a03;
-    box-shadow:
-        0 3px 0 #b45309,
-        0 8px 20px rgba(0, 0, 0, 0.34),
-        0 0 14px rgba(251, 191, 36, 0.28),
-        inset 0 1px 0 #ffffff;
+    box-shadow: 0 3px 0 #b45309, 0 7px 14px rgba(0, 0, 0, 0.28);
 }
 
-/* Metallischer Lichtglanz-Sweep über Goldkarten */
-.saj-card.is-disease::after {
-    content: "";
-    position: absolute;
-    top: -20%;
-    left: -130%;
-    width: 60%;
-    height: 140%;
-    background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.72) 50%, transparent 80%);
-    transform: skewX(-18deg);
-    animation: sajGoldSheen 5.2s ease-in-out infinite;
-    pointer-events: none;
-}
-@keyframes sajGoldSheen {
-    0%, 72% { left: -130%; }
-    100%    { left: 165%; }
+/* GPU-composited Lichtglanz NUR auf Desktop (Hover-Geräte) via transform */
+@media (hover: hover) and (pointer: fine) {
+    .saj-card.is-disease::after {
+        content: "";
+        position: absolute;
+        top: -20%;
+        left: 0;
+        width: 55%;
+        height: 140%;
+        background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.65) 50%, transparent 80%);
+        transform: translate3d(-190%, 0, 0) skewX(-18deg);
+        animation: sajGoldSheenGpu 5.6s ease-in-out infinite;
+        pointer-events: none;
+        will-change: transform;
+    }
+    @keyframes sajGoldSheenGpu {
+        0%, 74% { transform: translate3d(-190%, 0, 0) skewX(-18deg); }
+        100%    { transform: translate3d(320%, 0, 0) skewX(-18deg); }
+    }
+    .saj-card-wrap.is-playable:hover {
+        transform: translate3d(0, -4px, 0);
+        z-index: 18;
+    }
+    .saj-card-wrap.is-playable:hover .saj-peek-slice {
+        margin-bottom: -1px;
+    }
+    .saj-stock-slot:hover { transform: translate3d(0, -2px, 0); }
+    .saj-foundation-slot.is-empty:hover {
+        border-color: #fde047;
+        background: rgba(253, 224, 71, 0.16);
+        transform: translate3d(0, -2px, 0);
+    }
 }
 
 /* Karten-Kopfzeile */
@@ -6683,11 +6657,11 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
 
 /* Spoilerfreier ⓘ Button oben rechts */
 .saj-info-btn {
-    width: 18px;
-    height: 18px;
+    width: 19px;
+    height: 19px;
     border-radius: 50%;
-    border: 1.5px solid rgba(37, 99, 235, 0.32);
-    background: rgba(239, 246, 255, 0.92);
+    border: 1.5px solid rgba(37, 99, 235, 0.35);
+    background: rgba(239, 246, 255, 0.95);
     color: #1d4ed8;
     font-size: 0.62rem;
     font-weight: 900;
@@ -6700,24 +6674,26 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     position: relative;
     z-index: 6;
     touch-action: manipulation;
-    transition: transform 0.15s var(--saj-spring), background 0.15s ease, color 0.15s ease;
+    transition: transform 0.14s var(--saj-spring), background 0.14s ease;
 }
 .saj-info-btn::after {
     content: "";
     position: absolute;
-    inset: -7px;
+    inset: -8px;
 }
 .saj-info-btn:hover {
     background: #2563eb;
     color: #ffffff;
-    transform: scale(1.16);
+    transform: scale3d(1.14, 1.14, 1);
 }
-.saj-card.is-disease .saj-info-btn {
+.saj-card.is-disease .saj-info-btn,
+.saj-foundation-slot .saj-info-btn {
     border-color: rgba(180, 83, 9, 0.45);
-    background: rgba(255, 251, 235, 0.95);
+    background: rgba(255, 251, 235, 0.96);
     color: #92400e;
 }
-.saj-card.is-disease .saj-info-btn:hover {
+.saj-card.is-disease .saj-info-btn:hover,
+.saj-foundation-slot .saj-info-btn:hover {
     background: #d97706;
     color: #ffffff;
 }
@@ -6755,7 +6731,6 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     font-size: clamp(0.95rem, 1.5vw, 1.28rem);
     line-height: 1;
     margin-bottom: 2px;
-    filter: drop-shadow(0 2px 3px rgba(180, 83, 9, 0.3));
 }
 
 .saj-card-disease-name {
@@ -6801,7 +6776,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     opacity: 0.65;
 }
 
-/* Pre-Stack Peeking Slices über gebündelten Karten */
+/* Pre-Stack Peeking Slices */
 .saj-peeking-stack {
     display: flex;
     flex-direction: column;
@@ -6823,9 +6798,7 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     display: flex;
     align-items: center;
     gap: 4px;
-    box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.16);
     box-sizing: border-box;
-    transition: margin-bottom 0.18s var(--saj-spring);
 }
 .saj-peek-slice span {
     white-space: nowrap;
@@ -6833,104 +6806,91 @@ html[data-theme="tropical"] .mm-edge-html-badge { background: #ffffff !important
     text-overflow: ellipsis;
 }
 
-/* Interaktive Zustände: Spielbar, Auswahl, Tipp, Magnet-Drop, Flip, Deal, Shake */
+/* Interaktive Zustände (rein GPU-composited) */
 .saj-card-wrap.is-playable {
     cursor: grab;
     touch-action: none !important;
     z-index: 5;
 }
-.saj-card-wrap.is-playable:hover {
-    transform: translateY(-4px);
-    z-index: 18;
-}
-.saj-card-wrap.is-playable:hover .saj-peek-slice {
-    margin-bottom: -1px;
-}
 
 .saj-card-wrap.is-selected {
-    transform: translateY(-7px) scale(1.03) !important;
+    transform: translate3d(0, -6px, 0) scale3d(1.03, 1.03, 1) !important;
     z-index: 25 !important;
 }
 .saj-card-wrap.is-selected .saj-card {
-    box-shadow:
-        0 0 0 3px #38bdf8,
-        0 0 24px rgba(56, 189, 248, 0.75),
-        0 12px 24px rgba(0, 0, 0, 0.4) !important;
+    box-shadow: 0 0 0 3px #38bdf8, 0 10px 20px rgba(0, 0, 0, 0.36) !important;
 }
 
 .saj-card-wrap.is-hinted .saj-card,
 .saj-foundation-slot.is-hinted,
 .saj-stock-slot.is-hinted {
-    box-shadow:
-        0 0 0 3.5px #fde047,
-        0 0 28px rgba(253, 224, 71, 0.85) !important;
-    animation: sajHintPulse 0.9s ease-in-out infinite alternate;
+    box-shadow: 0 0 0 3.5px #fde047, 0 8px 20px rgba(253, 224, 71, 0.45) !important;
+    animation: sajHintPulse 0.85s ease-in-out infinite alternate;
 }
 @keyframes sajHintPulse {
-    from { transform: translateY(0) scale(1); }
-    to   { transform: translateY(-3px) scale(1.03); }
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(0, -3px, 0) scale3d(1.025, 1.025, 1); }
 }
 
 .saj-card-wrap.is-dragging-origin {
-    opacity: 0.18 !important;
-    transform: scale(0.95) !important;
+    opacity: 0.16 !important;
+    transform: scale3d(0.95, 0.95, 1) !important;
 }
 
 .saj-foundation-slot.is-drop-hover,
 .saj-tableau-col.is-drop-hover {
-    box-shadow:
-        0 0 0 3px #fde047,
-        0 0 26px rgba(253, 224, 71, 0.65) !important;
-    background: rgba(253, 224, 71, 0.18) !important;
-    transform: scale(1.03);
+    box-shadow: 0 0 0 3px #fde047 !important;
+    background: rgba(253, 224, 71, 0.2) !important;
+    transform: scale3d(1.025, 1.025, 1);
 }
 
 /* 3D Flip Animation beim Aufdecken */
 @keyframes sajCardFlip3D {
-    0%   { transform: perspective(700px) rotateY(170deg) scale(0.94); }
-    55%  { transform: perspective(700px) rotateY(-12deg) scale(1.04); }
-    100% { transform: perspective(700px) rotateY(0deg) scale(1); }
+    0%   { transform: perspective(650px) rotateY(165deg) scale3d(0.94, 0.94, 1); }
+    55%  { transform: perspective(650px) rotateY(-10deg) scale3d(1.03, 1.03, 1); }
+    100% { transform: perspective(650px) rotateY(0deg) scale3d(1, 1, 1); }
 }
 .saj-anim-flip .saj-card {
-    animation: sajCardFlip3D 0.36s var(--saj-spring) both;
+    animation: sajCardFlip3D 0.32s var(--saj-spring) both;
+    will-change: transform;
 }
 
-/* Gestaffelte Deal-Animation beim Spielstart */
+/* Gestaffelte Deal-Animation */
 @keyframes sajDealIn {
-    0%   { opacity: 0; transform: translateY(-48px) scale(0.84) rotate(-4deg); }
-    100% { opacity: 1; transform: translateY(0) scale(1) rotate(0deg); }
+    0%   { opacity: 0; transform: translate3d(0, -38px, 0) scale3d(0.86, 0.86, 1); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale3d(1, 1, 1); }
 }
 .saj-anim-deal {
-    animation: sajDealIn 0.36s var(--saj-spring) both;
+    animation: sajDealIn 0.3s var(--saj-spring) both;
     animation-delay: var(--deal-delay, 0ms);
 }
 
 /* Match-Pop & Error-Shake */
 @keyframes sajPopIn {
-    0%   { transform: scale(0.86); }
-    50%  { transform: scale(1.06); }
-    100% { transform: scale(1); }
+    0%   { transform: scale3d(0.88, 0.88, 1); }
+    55%  { transform: scale3d(1.05, 1.05, 1); }
+    100% { transform: scale3d(1, 1, 1); }
 }
 .saj-anim-pop {
-    animation: sajPopIn 0.34s var(--saj-spring) both;
+    animation: sajPopIn 0.3s var(--saj-spring) both;
 }
 
 @keyframes sajShakeErr {
-    0%, 100% { transform: translateX(0); }
-    20% { transform: translateX(-7px) rotate(-1.5deg); }
-    40% { transform: translateX(7px) rotate(1.5deg); }
-    60% { transform: translateX(-5px); }
-    80% { transform: translateX(5px); }
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    20% { transform: translate3d(-6px, 0, 0) rotate(-1.2deg); }
+    40% { transform: translate3d(6px, 0, 0) rotate(1.2deg); }
+    60% { transform: translate3d(-4px, 0, 0); }
+    80% { transform: translate3d(4px, 0, 0); }
 }
 .saj-anim-shake {
-    animation: sajShakeErr 0.4s ease-out both;
+    animation: sajShakeErr 0.36s ease-out both;
 }
 .saj-anim-shake .saj-card,
 .saj-foundation-slot.saj-anim-shake {
-    box-shadow: 0 0 0 3px #ef4444, 0 0 22px rgba(239, 68, 68, 0.65) !important;
+    box-shadow: 0 0 0 3px #ef4444 !important;
 }
 
-/* 60/120fps Spring Drag Ghost */
+/* 60/120fps GPU Drag Ghost (KEIN filter: drop-shadow! Reine box-shadow auf .saj-card!) */
 body.saj-pointer-dragging,
 body.saj-pointer-dragging * {
     user-select: none !important;
@@ -6946,10 +6906,13 @@ body.saj-pointer-dragging * {
     pointer-events: none !important;
     z-index: 10090 !important;
     will-change: transform;
-    filter: drop-shadow(0 22px 30px rgba(0, 0, 0, 0.5));
+    contain: layout style;
+}
+.saj-drag-ghost .saj-card {
+    box-shadow: 0 18px 34px rgba(0, 0, 0, 0.44), 0 0 0 2px rgba(255, 255, 255, 0.7) !important;
 }
 
-/* Fliegender FLIP-Kartenklon */
+/* Fliegender FLIP-Kartenklon (ohne teuren filter: drop-shadow) */
 .saj-flying-card {
     position: fixed !important;
     top: 0;
@@ -6958,7 +6921,10 @@ body.saj-pointer-dragging * {
     pointer-events: none !important;
     z-index: 10085 !important;
     will-change: transform;
-    filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.45));
+    contain: layout style;
+}
+.saj-flying-card .saj-card {
+    box-shadow: 0 14px 28px rgba(0, 0, 0, 0.38) !important;
 }
 
 /* ==========================================================================
@@ -6995,10 +6961,11 @@ body.saj-pointer-dragging * {
     text-shadow: 0 1.5px 0 rgba(12, 42, 102, 0.55);
     box-shadow:
         0 5px 0 #0e469e,
-        0 10px 20px rgba(0, 0, 0, 0.34),
-        inset 0 2px 1px rgba(255, 255, 255, 0.52);
+        0 8px 16px rgba(0, 0, 0, 0.3),
+        inset 0 2px 1px rgba(255, 255, 255, 0.5);
     cursor: pointer;
-    transition: transform 0.14s var(--saj-spring), box-shadow 0.14s ease, filter 0.14s ease;
+    touch-action: manipulation;
+    transition: transform 0.12s var(--saj-spring), box-shadow 0.12s ease;
 }
 
 .saj-3d-btn::before {
@@ -7009,21 +6976,17 @@ body.saj-pointer-dragging * {
     right: 10px;
     height: 36%;
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.04) 100%);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0.04) 100%);
     pointer-events: none;
 }
 
-.saj-3d-btn:hover:not(:disabled) {
-    transform: translateY(-2px);
-    filter: brightness(1.07);
-}
+.saj-3d-btn:hover:not(:disabled) { transform: translate3d(0, -2px, 0); }
 .saj-3d-btn:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 2px 0 #0e469e, 0 4px 10px rgba(0, 0, 0, 0.3);
+    transform: translate3d(0, 3px, 0);
+    box-shadow: 0 2px 0 #0e469e, 0 4px 8px rgba(0, 0, 0, 0.28);
 }
 .saj-3d-btn:disabled {
     opacity: 0.45;
-    filter: grayscale(0.35);
     cursor: not-allowed;
 }
 
@@ -7032,8 +6995,8 @@ body.saj-pointer-dragging * {
     background: linear-gradient(180deg, #818cf8 0%, #4f46e5 52%, #3730a3 100%);
     box-shadow:
         0 5px 0 #261e7a,
-        0 10px 20px rgba(0, 0, 0, 0.34),
-        inset 0 2px 1px rgba(255, 255, 255, 0.5);
+        0 8px 16px rgba(0, 0, 0, 0.3),
+        inset 0 2px 1px rgba(255, 255, 255, 0.48);
 }
 .saj-3d-btn.is-autofinish {
     border-color: #fef08a;
@@ -7042,9 +7005,9 @@ body.saj-pointer-dragging * {
     text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
     box-shadow:
         0 5px 0 #854d0e,
-        0 10px 22px rgba(234, 179, 8, 0.42),
-        inset 0 2px 1px rgba(255, 255, 255, 0.65);
-    animation: sajPopIn 0.35s var(--saj-spring);
+        0 8px 18px rgba(234, 179, 8, 0.38),
+        inset 0 2px 1px rgba(255, 255, 255, 0.62);
+    animation: sajPopIn 0.3s var(--saj-spring);
 }
 
 .saj-btn-badge {
@@ -7064,20 +7027,18 @@ body.saj-pointer-dragging * {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.32);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
     text-shadow: none;
 }
 
 /* ==========================================================================
-   08. MODALS (SPOILERFREIE INFO, JSON-IMPORTER, DEBRIEFING / OVERTIME)
+   08. MODALS (KATEGORIEN-INFO MIT ERKLÄRUNGEN, JSON-IMPORTER, DEBRIEFING)
    ========================================================================== */
 .saj-modal-backdrop {
     position: fixed;
     inset: 0;
     z-index: 10100;
-    background: rgba(3, 12, 10, 0.72);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
+    background: rgba(3, 14, 10, 0.78);
     display: none;
     align-items: center;
     justify-content: center;
@@ -7085,21 +7046,23 @@ body.saj-pointer-dragging * {
 }
 .saj-modal-backdrop.is-open {
     display: flex;
-    animation: fadeIn 0.16s ease-out both;
+    animation: fadeIn 0.14s ease-out both;
 }
 
 .saj-modal-card {
     width: 100%;
-    max-width: 600px;
-    max-height: 90dvh;
+    max-width: 620px;
+    max-height: 88dvh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     border-radius: 20px;
     background: var(--surface-card, #0f172a);
     border: 1.5px solid var(--border-subtle, rgba(148, 163, 184, 0.25));
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55);
     color: var(--text-strong, #f8fafc);
     padding: 20px 22px;
-    animation: modalScaleIn 0.22s var(--saj-spring) both;
+    animation: modalScaleIn 0.2s var(--saj-spring) both;
 }
 
 .saj-modal-head {
@@ -7123,6 +7086,53 @@ body.saj-pointer-dragging * {
     flex-shrink: 0;
 }
 
+/* Zugeordnete Karten-Liste in der Kategoriekarten-Info */
+.saj-collected-list {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    max-height: 44vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-right: 2px;
+}
+
+.saj-collected-item {
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--surface-subtle, rgba(15, 23, 42, 0.65));
+    border: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.2));
+    border-left: 4px solid var(--item-color, #10b981);
+}
+
+.saj-collected-item-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+    flex-wrap: wrap;
+}
+
+.saj-collected-item-term {
+    font-size: 0.88rem;
+    font-weight: 800;
+    color: var(--text-strong, #f8fafc);
+}
+
+.saj-collected-item-cat {
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+.saj-collected-item-expl {
+    font-size: 0.81rem;
+    line-height: 1.52;
+    color: var(--text-muted, #cbd5e1);
+}
+
 .saj-dropzone {
     border: 2px dashed #10b981;
     border-radius: 14px;
@@ -7131,14 +7141,13 @@ body.saj-pointer-dragging * {
     background: rgba(16, 185, 129, 0.08);
     color: var(--text-strong, #f8fafc);
     cursor: pointer;
-    transition: all 0.18s ease;
+    transition: background 0.16s ease, border-color 0.16s ease;
     margin-bottom: 12px;
 }
 .saj-dropzone:hover,
 .saj-dropzone.is-dragover {
     background: rgba(16, 185, 129, 0.18);
     border-color: #34d399;
-    transform: scale(1.01);
 }
 
 .saj-json-textarea {
@@ -7234,9 +7243,9 @@ body.saj-pointer-dragging * {
         border-radius: 13px;
     }
     .saj-info-btn {
-        width: 15px;
-        height: 15px;
-        font-size: 0.54rem;
+        width: 16px;
+        height: 16px;
+        font-size: 0.56rem;
     }
     .saj-debrief-kpis {
         grid-template-columns: repeat(2, 1fr);
