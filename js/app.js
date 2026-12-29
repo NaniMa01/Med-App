@@ -14522,7 +14522,7 @@ window.SourceCompletenessAuditor = SourceCompletenessAuditor;
 SourceCompletenessAuditor.init();
 
 // ==========================================================================
-// 27. LEFT SIDEBAR FULL-COLLAPSE ENGINE (DESKTOP EDGE-TOGGLE & ⌘B / CTRL+B)
+// 27. LEFT SIDEBAR COLLAPSE & FULL-BLEED CENTER WORKSPACE ENGINE (V2.0)
 // ==========================================================================
 const SidebarCollapseEngine = (() => {
     const STORAGE_KEY = 'medcheck_left_sidebar_hidden_v1';
@@ -14539,10 +14539,20 @@ const SidebarCollapseEngine = (() => {
     }
 
     function injectStyles() {
-        if (document.getElementById('mc-left-sidebar-collapse-css')) return;
+        if (document.getElementById('mc-left-sidebar-collapse-v2-css')) return;
+        const legacy = document.getElementById('mc-left-sidebar-collapse-css');
+        if (legacy) legacy.remove();
+
         const style = document.createElement('style');
-        style.id = 'mc-left-sidebar-collapse-css';
+        style.id = 'mc-left-sidebar-collapse-v2-css';
         style.textContent = `
+            /* Alten schwebenden Rand-Pfeil dauerhaft entfernen */
+            .mc-sidebar-edge-toggle,
+            #mc-sidebar-edge-toggle {
+                display: none !important;
+            }
+
+            /* --- 1. DESKTOP (>= 1025px): MITTELBEREICH BÜNDIG BIS AN BEIDE SEITENLEISTEN --- */
             @media (min-width: 1025px) {
                 sidebar,
                 .bento-left-sidebar,
@@ -14555,14 +14565,68 @@ const SidebarCollapseEngine = (() => {
                                 border-color 0.2s ease;
                 }
 
+                /* Mittlerer Workspace füllt exakt den Raum zwischen linker & rechter Sidebar */
+                body.bento-app-shell .main-wrapper.bento-center-workspace {
+                    position: fixed !important;
+                    top: 0 !important;
+                    bottom: 0 !important;
+                    left: var(--sidebar-width, 248px) !important;
+                    right: var(--right-sidebar-width, 296px) !important;
+                    width: auto !important;
+                    max-width: none !important;
+                    min-width: 0 !important;
+                    margin-left: 0 !important;
+                    margin-right: 0 !important;
+                    flex: none !important;
+                    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+                                right 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+                }
+
+                /* Bei <= 1280px ist die rechte Sidebar eingeklappt -> rechts bündig bis zum Rand */
+                @media (max-width: 1280px) {
+                    body.bento-app-shell .main-wrapper.bento-center-workspace {
+                        right: 0 !important;
+                    }
+                }
+
+                body.bento-app-shell.bento-right-collapsed .main-wrapper.bento-center-workspace {
+                    right: 0 !important;
+                }
+
+                body.bento-app-shell.${HIDDEN_CLASS} .main-wrapper.bento-center-workspace {
+                    left: 0 !important;
+                }
+
+                /* Topbar & Content-Body ohne 1320px-Deckel vollflächig bis an die Ränder */
+                body.bento-app-shell .bento-center-workspace .bento-topbar {
+                    width: 100% !important;
+                    max-width: none !important;
+                    margin: 0 !important;
+                    padding: 0 24px !important;
+                    box-sizing: border-box !important;
+                }
+
+                body.bento-app-shell .bento-center-workspace .content-body {
+                    width: 100% !important;
+                    max-width: none !important;
+                    margin: 0 !important;
+                    padding: 20px 24px 36px 24px !important;
+                    box-sizing: border-box !important;
+                }
+
+                body.bento-app-shell .bento-center-workspace .content-body > div {
+                    width: 100% !important;
+                    max-width: none !important;
+                }
+
                 /* Keine Verzögerung während aktivem Drag-Resizing */
                 body.is-resizing sidebar,
                 body.is-resizing .bento-left-sidebar,
-                body.is-resizing .mc-sidebar-edge-toggle {
+                body.is-resizing .main-wrapper.bento-center-workspace {
                     transition: none !important;
                 }
 
-                /* Überschreibt --sidebar-width für alle Kinder von body (Grid & Flex) */
+                /* Linke Sidebar komplett eingeklappt */
                 body.${HIDDEN_CLASS} {
                     --sidebar-width: 0px !important;
                 }
@@ -14588,77 +14652,74 @@ const SidebarCollapseEngine = (() => {
                     display: none !important;
                 }
 
-                body.${HIDDEN_CLASS} .main-wrapper {
+                /* --- 2. EINKLAPP-ICON OBEN IN DER LINKEN SIDEBAR (SPIEGELBILD ZU RECHTS) --- */
+                .bento-left-sidebar .brand {
+                    display: flex !important;
+                    align-items: center !important;
+                    gap: 8px !important;
+                }
+
+                .bento-left-sidebar .brand .brand-badge {
                     margin-left: 0 !important;
-                    max-width: 100% !important;
                 }
 
-                .mc-sidebar-edge-toggle {
-                    position: fixed;
-                    top: 50%;
-                    left: var(--sidebar-width, var(--mc-measured-sidebar-w, 260px));
-                    transform: translateY(-50%);
-                    z-index: 1400;
-                    width: 22px;
-                    height: 46px;
-                    padding: 0;
-                    border: 1px solid rgba(148, 163, 184, 0.24);
-                    border-left: none;
-                    border-radius: 0 10px 10px 0;
-                    background: var(--surface-secondary, rgba(15, 23, 42, 0.92));
-                    color: var(--text-muted, #94a3b8);
-                    backdrop-filter: blur(10px);
-                    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.28);
-                    cursor: pointer;
-                    display: inline-flex;
-                    align-items: center;
-                    justify-content: center;
-                    transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1),
-                                width 0.16s ease,
-                                background 0.16s ease,
-                                color 0.16s ease,
-                                border-color 0.16s ease;
+                .mc-collapse-left-btn {
+                    margin-left: auto !important;
+                    width: 32px !important;
+                    height: 32px !important;
+                    min-width: 32px !important;
+                    padding: 0 !important;
+                    border-radius: var(--pro-radius-control, 8px) !important;
+                    background: var(--exec-control-bg, var(--surface-subtle)) !important;
+                    border: 1px solid var(--exec-border, var(--border-subtle)) !important;
+                    color: var(--exec-sidebar-text, var(--text-muted)) !important;
+                    display: inline-flex !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    cursor: pointer !important;
+                    flex-shrink: 0 !important;
+                    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease !important;
                 }
 
-                .mc-sidebar-edge-toggle:hover {
-                    width: 28px;
-                    background: rgba(30, 41, 59, 0.98);
-                    border-color: rgba(56, 189, 248, 0.55);
-                    color: #38bdf8;
+                .mc-collapse-left-btn:hover {
+                    color: var(--exec-accent-soft, var(--primary-400, #38bdf8)) !important;
+                    border-color: var(--exec-border-hover, var(--primary-400, #38bdf8)) !important;
+                    background: var(--exec-control-hover-bg, var(--badge-primary-bg)) !important;
                 }
 
-                html[data-theme="daylight"] .mc-sidebar-edge-toggle,
-                html[data-theme="tropical"] .mc-sidebar-edge-toggle {
-                    background: var(--surface-primary, #ffffff);
-                    border-color: var(--card-border, #cbd5e1);
-                    color: var(--text-muted, #475569);
-                    box-shadow: 3px 0 12px rgba(15, 23, 42, 0.1);
+                /* --- 3. WIEDER-EINBLENDEN-ICON IN DER TOPBAR (NUR WENN LINKS AUSGEBLENDET) --- */
+                .mc-expand-left-btn {
+                    display: none !important;
+                    width: 34px !important;
+                    height: 34px !important;
+                    min-width: 34px !important;
+                    padding: 0 !important;
+                    border-radius: var(--pro-radius-control, 8px) !important;
+                    background: var(--exec-control-bg, var(--surface-subtle)) !important;
+                    border: 1px solid var(--exec-border, var(--border-subtle)) !important;
+                    color: var(--exec-text-body, var(--text-main)) !important;
+                    align-items: center !important;
+                    justify-content: center !important;
+                    cursor: pointer !important;
+                    flex-shrink: 0 !important;
+                    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease !important;
                 }
 
-                html[data-theme="daylight"] .mc-sidebar-edge-toggle:hover,
-                html[data-theme="tropical"] .mc-sidebar-edge-toggle:hover {
-                    background: var(--surface-secondary, #f8fafc);
-                    border-color: var(--accent-blue, #0284c7);
-                    color: var(--accent-blue, #0284c7);
+                .mc-expand-left-btn:hover {
+                    color: var(--exec-accent-soft, var(--primary-400, #38bdf8)) !important;
+                    border-color: var(--exec-border-hover, var(--primary-400, #38bdf8)) !important;
+                    background: var(--exec-control-hover-bg, var(--badge-primary-bg)) !important;
                 }
 
-                .mc-sidebar-edge-toggle svg {
-                    transition: transform 0.22s ease;
-                }
-
-                body.${HIDDEN_CLASS} .mc-sidebar-edge-toggle {
-                    left: 0 !important;
-                    border-color: rgba(56, 189, 248, 0.4);
-                    color: var(--accent-cyan, #38bdf8);
-                }
-
-                body.${HIDDEN_CLASS} .mc-sidebar-edge-toggle svg {
-                    transform: rotate(180deg);
+                body.${HIDDEN_CLASS} .mc-expand-left-btn {
+                    display: inline-flex !important;
                 }
             }
 
+            /* Auf Tablet & Smartphone (<= 1024px) greift weiterhin das mobile Drawer-Menü */
             @media (max-width: 1024px) {
-                .mc-sidebar-edge-toggle {
+                .mc-collapse-left-btn,
+                .mc-expand-left-btn {
                     display: none !important;
                 }
             }
@@ -14666,18 +14727,10 @@ const SidebarCollapseEngine = (() => {
         document.head.appendChild(style);
     }
 
-    function measureOpenSidebarWidth(sidebarEl) {
-        if (!sidebarEl || document.body.classList.contains(HIDDEN_CLASS)) return;
-        const rect = sidebarEl.getBoundingClientRect();
-        if (rect.width > 40) {
-            document.documentElement.style.setProperty('--mc-measured-sidebar-w', `${Math.round(rect.width)}px`);
-        }
-    }
-
-    function applyState(sidebarEl, toggleBtn, isHidden, { persist = true, notifyResize = true } = {}) {
+    function applyState(sidebarEl, collapseBtn, expandBtn, isHidden, { persist = true, notifyResize = true } = {}) {
         if (!sidebarEl) return;
 
-        // Auf Mobile & Tablet (<= 1024px) darf Desktop-Collapse die Sidebar NIEMALS inert setzen!
+        // Auf Mobile & Tablet (<= 1024px) darf Desktop-Collapse die Sidebar niemals inert setzen
         if (window.innerWidth <= 1024) {
             document.body.classList.remove(HIDDEN_CLASS);
             if ('inert' in sidebarEl) sidebarEl.inert = false;
@@ -14691,20 +14744,14 @@ const SidebarCollapseEngine = (() => {
             if ('inert' in sidebarEl) sidebarEl.inert = false;
             sidebarEl.removeAttribute('inert');
             sidebarEl.setAttribute('aria-hidden', 'false');
-            requestAnimationFrame(() => measureOpenSidebarWidth(sidebarEl));
         } else {
-            measureOpenSidebarWidth(sidebarEl);
             document.body.classList.add(HIDDEN_CLASS);
             if ('inert' in sidebarEl) sidebarEl.inert = true;
             sidebarEl.setAttribute('aria-hidden', 'true');
         }
 
-        if (toggleBtn) {
-            toggleBtn.setAttribute('aria-expanded', String(!isHidden));
-            toggleBtn.title = isHidden
-                ? 'Seitenleiste einblenden (⌘B / Ctrl+B)'
-                : 'Seitenleiste ausblenden (⌘B / Ctrl+B)';
-        }
+        if (collapseBtn) collapseBtn.setAttribute('aria-expanded', String(!isHidden));
+        if (expandBtn) expandBtn.setAttribute('aria-expanded', String(!isHidden));
 
         if (persist) {
             try {
@@ -14725,42 +14772,72 @@ const SidebarCollapseEngine = (() => {
 
         injectStyles();
 
-        // Verhindert doppelten ◄-Button, falls im #sidebar-resizer oder in der Sidebar bereits ein alter Toggle sitzt
+        // Alten schwebenden Rand-Button aus dem DOM entfernen
+        document.getElementById('mc-sidebar-edge-toggle')?.remove();
         document.querySelectorAll('#sidebar-resizer button, .sidebar-collapse-btn, #sidebar-toggle-btn').forEach(oldBtn => {
             oldBtn.style.display = 'none';
         });
 
-        let toggleBtn = document.getElementById('mc-sidebar-edge-toggle');
-        if (!toggleBtn) {
-            toggleBtn = document.createElement('button');
-            toggleBtn.id = 'mc-sidebar-edge-toggle';
-            toggleBtn.type = 'button';
-            toggleBtn.className = 'mc-sidebar-edge-toggle';
-            toggleBtn.setAttribute('aria-label', 'Linke Seitenleiste umschalten');
-            toggleBtn.innerHTML = `
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m15 18-6-6 6-6"/>
+        // 1. Einklapp-Icon oben in der linken Sidebar (.brand), analog zu .bento-collapse-right-btn
+        let collapseBtn = document.getElementById('mc-left-sidebar-collapse-btn');
+        const brandEl = sidebarEl.querySelector('.brand');
+        if (!collapseBtn && brandEl) {
+            collapseBtn = document.createElement('button');
+            collapseBtn.id = 'mc-left-sidebar-collapse-btn';
+            collapseBtn.type = 'button';
+            collapseBtn.className = 'bento-utility-circle mc-collapse-left-btn';
+            collapseBtn.title = 'Linke Seitenleiste ausblenden (⌘B / Ctrl+B)';
+            collapseBtn.setAttribute('aria-label', 'Linke Seitenleiste ausblenden');
+            collapseBtn.innerHTML = `
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="9" y1="3" x2="9" y2="21"></line>
+                    <polyline points="15 9 12 12 15 15"></polyline>
                 </svg>
             `;
-            document.body.appendChild(toggleBtn);
+            brandEl.appendChild(collapseBtn);
         }
 
-        measureOpenSidebarWidth(sidebarEl);
+        // 2. Einblend-Icon links oben in der Topbar (erscheint nur, wenn die linke Sidebar eingeklappt ist)
+        let expandBtn = document.getElementById('mc-left-sidebar-expand-btn');
+        const topbarLeft = document.querySelector('.bento-topbar-left');
+        if (!expandBtn && topbarLeft) {
+            expandBtn = document.createElement('button');
+            expandBtn.id = 'mc-left-sidebar-expand-btn';
+            expandBtn.type = 'button';
+            expandBtn.className = 'bento-icon-circle-btn mc-expand-left-btn';
+            expandBtn.title = 'Linke Seitenleiste einblenden (⌘B / Ctrl+B)';
+            expandBtn.setAttribute('aria-label', 'Linke Seitenleiste einblenden');
+            expandBtn.innerHTML = `
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="9" y1="3" x2="9" y2="21"></line>
+                    <polyline points="13 9 16 12 13 15"></polyline>
+                </svg>
+            `;
+            const searchPill = topbarLeft.querySelector('.bento-global-search-pill');
+            if (searchPill) {
+                topbarLeft.insertBefore(expandBtn, searchPill);
+            } else {
+                topbarLeft.appendChild(expandBtn);
+            }
+        }
 
         let savedHidden = false;
         try {
             savedHidden = localStorage.getItem(STORAGE_KEY) === '1';
         } catch (_e) {}
 
-        applyState(sidebarEl, toggleBtn, savedHidden, { persist: false, notifyResize: false });
+        applyState(sidebarEl, collapseBtn, expandBtn, savedHidden, { persist: false, notifyResize: false });
 
         const toggle = () => {
             const nextHidden = !document.body.classList.contains(HIDDEN_CLASS);
             if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
-            applyState(sidebarEl, toggleBtn, nextHidden);
+            applyState(sidebarEl, collapseBtn, expandBtn, nextHidden);
         };
 
-        toggleBtn.addEventListener('click', toggle);
+        collapseBtn?.addEventListener('click', () => applyState(sidebarEl, collapseBtn, expandBtn, true));
+        expandBtn?.addEventListener('click', () => applyState(sidebarEl, collapseBtn, expandBtn, false));
 
         // Tastaturkürzel: ⌘B (Mac) / Ctrl+B (Windows/Linux)
         document.addEventListener('keydown', e => {
@@ -14783,13 +14860,13 @@ const SidebarCollapseEngine = (() => {
             } else {
                 let wantHidden = false;
                 try { wantHidden = localStorage.getItem(STORAGE_KEY) === '1'; } catch (_e) {}
-                applyState(sidebarEl, toggleBtn, wantHidden, { persist: false, notifyResize: false });
+                applyState(sidebarEl, collapseBtn, expandBtn, wantHidden, { persist: false, notifyResize: false });
             }
         });
 
         window.SidebarToggle = {
-            hide: () => applyState(sidebarEl, toggleBtn, true),
-            show: () => applyState(sidebarEl, toggleBtn, false),
+            hide: () => applyState(sidebarEl, collapseBtn, expandBtn, true),
+            show: () => applyState(sidebarEl, collapseBtn, expandBtn, false),
             toggle,
             isHidden: () => document.body.classList.contains(HIDDEN_CLASS)
         };
