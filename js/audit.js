@@ -1,5 +1,5 @@
 // ==========================================================================
-// js/audit.js – Editorial Clinical Audit, Stealth Multi-Error & Active-Recall Engine (V5.0)
+// js/audit.js – Editorial Clinical Audit, Stealth Multi-Error, Clinical Media & Active-Recall Engine (V5.1)
 // Features:
 // - 100 % Stealth-Sub-Chunking: Hotspots & Normaltext in identischen 2–5-Wort-Chunks
 // - Zero-Tell DOM: Ungelöste Hotspots strukturell & visuell nicht von Normaltext unterscheidbar
@@ -18,6 +18,29 @@
     let socraticRevealedMap = {};    // { [hsKey]: true } -> verhindert doppelten XP-Abzug
     let liveHypothesisDrafts = {};   // { [hsKey]: string } -> verhindert Textverlust bei Tabwechsel
     let draftSaveTimers = {};        // { [hsKey]: timeoutId }
+
+    // Klinische Bilder (Ein-/Ausklapp-State, Upload & Lightbox)
+    const AUDIT_IMAGES_BUCKET = 'audit-images';
+    const AUDIT_IMAGE_MODALITIES = [
+        'Klinikfoto',
+        'EKG',
+        'Röntgen',
+        'CT / MRT',
+        'Sonographie',
+        'Endoskopie / Derma',
+        'Labor / Befund',
+        'Histologie',
+        'Sonstiges'
+    ];
+    let expandedMediaStepsMap = {};  // { [stepIndex]: boolean }
+    let pendingUploadStepIndex = null;
+    let pendingUploadFile = null;
+    let pendingPreviewObjectUrl = null;
+    let activeUploadPasteHandler = null;
+    let activeUploadKeyHandler = null;
+    let auditLightboxState = null;   // { stepIndex, imageIndex, zoom, inverted }
+    let activeLightboxKeyHandler = null;
+    let isDeletingAuditImage = false;
 
     // Interne Stealth-Registry (hält Hotspot-Zuordnung aus dem ungelösten DOM heraus)
     let chunkRegistry = {};          // { [cid]: { type: 'hotspot'|'noise', stepIndex, hotspotIndex?, noiseKey? } }
@@ -43,6 +66,14 @@
         return String(str || '').replace(/[&<>'"]/g, tag => ({
             '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
         }[tag] || tag));
+    }
+
+    function escapeAuditJsAttr(str) {
+        const jsEscaped = String(str ?? '')
+            .replace(/\\/g, '\\\\')
+            .replace(/'/g, "\\'")
+            .replace(/\r?\n/g, ' ');
+        return escapeAuditHtml(jsEscaped);
     }
 
     function normalizeForMatch(str) {
@@ -730,6 +761,432 @@
                 animation: pulseSuccess 0.5s var(--ease-spring) both;
                 border-color: #10b981 !important;
             }
+            /* --- KLINISCHE BEFUNDBILDER (PILLS, DRAWER, UPLOAD-MODAL & LIGHTBOX) --- */
+            .audit-media-toggle-pill,
+            .audit-media-add-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                padding: 4px 10px;
+                border-radius: 999px;
+                font-size: 0.72rem;
+                font-weight: 700;
+                font-family: inherit;
+                cursor: pointer;
+                border: 1px solid rgba(56, 189, 248, 0.35);
+                background: rgba(56, 189, 248, 0.12);
+                color: var(--accent-cyan, #38bdf8);
+                transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+                line-height: 1.25;
+            }
+            .audit-media-toggle-pill:hover,
+            .audit-media-toggle-pill.is-open {
+                background: rgba(56, 189, 248, 0.24);
+                border-color: var(--accent-blue, #38bdf8);
+                color: var(--text-main, #f8fafc);
+            }
+            .audit-media-add-pill {
+                border-style: dashed;
+                background: rgba(16, 185, 129, 0.1);
+                border-color: rgba(16, 185, 129, 0.42);
+                color: #34d399;
+            }
+            .audit-media-add-pill:hover {
+                background: rgba(16, 185, 129, 0.22);
+                border-color: #10b981;
+                color: #ecfdf5;
+            }
+            .audit-media-chevron {
+                font-size: 0.68rem;
+                opacity: 0.85;
+            }
+            .audit-media-drawer {
+                display: grid;
+                grid-template-rows: 0fr;
+                opacity: 0;
+                margin: 0;
+                transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, margin 0.22s ease;
+            }
+            .audit-media-drawer.is-open {
+                grid-template-rows: 1fr;
+                opacity: 1;
+                margin: 0 0 18px 0;
+            }
+            .audit-media-drawer-inner {
+                overflow: hidden;
+                border-radius: 12px;
+                background: var(--surface-secondary, rgba(6, 9, 19, 0.55));
+                border: 1px solid transparent;
+                padding: 0 14px;
+                transition: padding 0.24s ease, border-color 0.24s ease;
+            }
+            .audit-media-drawer.is-open .audit-media-drawer-inner {
+                padding: 12px 14px 14px 14px;
+                border-color: rgba(56, 189, 248, 0.28);
+            }
+            .audit-media-drawer-bar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-bottom: 10px;
+            }
+            .audit-media-drawer-label {
+                font-size: 0.72rem;
+                font-weight: 800;
+                text-transform: uppercase;
+                letter-spacing: 0.05em;
+                color: var(--accent-cyan, #38bdf8);
+            }
+            .audit-media-drawer-actions {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .audit-media-mini-btn {
+                padding: 3px 9px !important;
+                font-size: 0.7rem !important;
+            }
+            .audit-media-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+                gap: 12px;
+            }
+            .audit-media-card {
+                margin: 0;
+                border-radius: 11px;
+                overflow: hidden;
+                background: var(--surface-card, rgba(15, 23, 42, 0.85));
+                border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
+                display: flex;
+                flex-direction: column;
+                transition: border-color 0.16s ease, transform 0.16s ease;
+            }
+            .audit-media-card:hover {
+                border-color: var(--accent-blue, #38bdf8);
+                transform: translateY(-1px);
+            }
+            .audit-media-thumb-wrap {
+                position: relative;
+                aspect-ratio: 16 / 10;
+                background: #020617;
+                overflow: hidden;
+                cursor: zoom-in;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+            .audit-media-thumb {
+                width: 100%;
+                height: 100%;
+                object-fit: contain;
+                display: block;
+                transition: transform 0.22s ease;
+            }
+            .audit-media-thumb-wrap:hover .audit-media-thumb {
+                transform: scale(1.03);
+            }
+            .audit-media-modality-pill {
+                position: absolute;
+                top: 7px;
+                left: 7px;
+                padding: 2px 7px;
+                border-radius: 6px;
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.64rem;
+                font-weight: 800;
+                background: rgba(2, 6, 23, 0.84);
+                color: #7dd3fc;
+                border: 1px solid rgba(56, 189, 248, 0.4);
+            }
+            .audit-media-modality-pill.is-inline {
+                position: static;
+            }
+            .audit-media-zoom-hint {
+                position: absolute;
+                right: 7px;
+                bottom: 7px;
+                padding: 2px 7px;
+                border-radius: 6px;
+                font-size: 0.66rem;
+                font-weight: 700;
+                background: rgba(2, 6, 23, 0.82);
+                color: #f8fafc;
+                opacity: 0;
+                transition: opacity 0.16s ease;
+            }
+            .audit-media-thumb-wrap:hover .audit-media-zoom-hint {
+                opacity: 1;
+            }
+            .audit-media-meta {
+                padding: 9px 11px;
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+            .audit-media-meta-top {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 6px;
+            }
+            .audit-media-title {
+                font-size: 0.8rem;
+                font-weight: 700;
+                color: var(--text-main, #f8fafc);
+                line-height: 1.3;
+                word-break: break-word;
+            }
+            .audit-media-caption {
+                margin: 0;
+                font-size: 0.74rem;
+                line-height: 1.45;
+                color: var(--text-muted, #94a3b8);
+                word-break: break-word;
+            }
+            .audit-media-delete-btn {
+                background: transparent;
+                border: none;
+                cursor: pointer;
+                font-size: 0.8rem;
+                opacity: 0.65;
+                padding: 2px 4px;
+                border-radius: 5px;
+                flex-shrink: 0;
+                transition: opacity 0.15s ease, background 0.15s ease;
+            }
+            .audit-media-delete-btn:hover {
+                opacity: 1;
+                background: rgba(239, 68, 68, 0.18);
+            }
+            .audit-upload-modal-card {
+                max-width: 520px !important;
+            }
+            .audit-upload-cloud-hint {
+                font-size: 0.76rem;
+                color: var(--text-muted, #94a3b8);
+                background: var(--surface-secondary, rgba(15, 23, 42, 0.6));
+                border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
+                border-radius: 9px;
+                padding: 8px 11px;
+                margin-bottom: 12px;
+                line-height: 1.4;
+            }
+            .audit-upload-dropzone {
+                border: 1.5px dashed rgba(56, 189, 248, 0.45);
+                border-radius: 12px;
+                background: var(--surface-secondary, rgba(6, 9, 19, 0.55));
+                padding: 16px;
+                text-align: center;
+                cursor: pointer;
+                margin-bottom: 14px;
+                transition: border-color 0.16s ease, background 0.16s ease;
+            }
+            .audit-upload-dropzone:hover,
+            .audit-upload-dropzone.is-dragover {
+                border-color: var(--accent-blue, #38bdf8);
+                background: rgba(56, 189, 248, 0.1);
+            }
+            .audit-upload-drop-placeholder {
+                font-size: 0.82rem;
+                color: var(--text-main, #f8fafc);
+            }
+            .audit-upload-preview-wrap {
+                flex-direction: column;
+                align-items: center;
+                gap: 8px;
+                background: #020617;
+                border-radius: 9px;
+                padding: 8px;
+            }
+            .audit-upload-preview-img {
+                max-width: 100%;
+                max-height: 200px;
+                object-fit: contain;
+                border-radius: 6px;
+            }
+            .audit-upload-preview-bar {
+                width: 100%;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 0.72rem;
+                color: #cbd5e1;
+                gap: 8px;
+            }
+            .audit-upload-change-hint {
+                color: #38bdf8;
+                font-weight: 700;
+            }
+            .audit-upload-form-grid {
+                display: grid;
+                grid-template-columns: 0.9fr 1.3fr;
+                gap: 10px;
+            }
+            .audit-upload-textarea {
+                resize: vertical;
+                min-height: 62px;
+            }
+            .audit-upload-feedback {
+                font-size: 0.78rem;
+                font-weight: 600;
+                padding: 8px 11px;
+                border-radius: 8px;
+                margin-top: 6px;
+            }
+            .audit-upload-feedback.is-info {
+                background: rgba(56, 189, 248, 0.14);
+                color: var(--accent-cyan, #38bdf8);
+                border: 1px solid rgba(56, 189, 248, 0.35);
+            }
+            .audit-upload-feedback.is-error {
+                background: rgba(239, 68, 68, 0.15);
+                color: #fca5a5;
+                border: 1px solid rgba(239, 68, 68, 0.4);
+            }
+            .audit-lightbox-backdrop {
+                position: fixed;
+                inset: 0;
+                z-index: 10200;
+                background: rgba(2, 6, 23, 0.94);
+                backdrop-filter: blur(8px);
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                color: #f8fafc;
+            }
+            .audit-lightbox-topbar {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 12px 18px;
+                background: rgba(15, 23, 42, 0.92);
+                border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+            }
+            .audit-lightbox-title-wrap {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                min-width: 0;
+            }
+            .audit-lightbox-title {
+                font-size: 0.92rem;
+                font-weight: 700;
+                color: #f8fafc;
+            }
+            .audit-lightbox-counter {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.74rem;
+                color: #94a3b8;
+            }
+            .audit-lightbox-tools {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .audit-lb-btn {
+                background: rgba(30, 41, 59, 0.9);
+                border: 1px solid rgba(148, 163, 184, 0.3);
+                color: #f8fafc;
+                border-radius: 8px;
+                padding: 5px 10px;
+                font-size: 0.78rem;
+                font-weight: 700;
+                cursor: pointer;
+                transition: border-color 0.15s ease, background 0.15s ease;
+            }
+            .audit-lb-btn:hover,
+            .audit-lb-btn.is-active {
+                border-color: #38bdf8;
+                background: rgba(56, 189, 248, 0.24);
+            }
+            .audit-lb-btn.is-close:hover {
+                border-color: #ef4444;
+                background: rgba(239, 68, 68, 0.28);
+            }
+            .audit-lb-zoom-val {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.74rem;
+                min-width: 42px;
+                text-align: center;
+                color: #7dd3fc;
+            }
+            .audit-lightbox-stage {
+                position: relative;
+                flex: 1;
+                min-height: 0;
+                overflow: auto;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                padding: 20px;
+            }
+            .audit-lightbox-img {
+                max-width: 92vw;
+                max-height: 76vh;
+                object-fit: contain;
+                transition: transform 0.12s ease;
+                transform-origin: center center;
+                user-select: none;
+            }
+            .audit-lb-nav {
+                position: fixed;
+                top: 50%;
+                transform: translateY(-50%);
+                width: 42px;
+                height: 42px;
+                border-radius: 50%;
+                border: 1px solid rgba(148, 163, 184, 0.35);
+                background: rgba(15, 23, 42, 0.85);
+                color: #f8fafc;
+                font-size: 1.5rem;
+                cursor: pointer;
+                z-index: 5;
+            }
+            .audit-lb-nav.is-prev { left: 16px; }
+            .audit-lb-nav.is-next { right: 16px; }
+            .audit-lb-nav:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.25); }
+            .audit-lightbox-caption {
+                padding: 10px 20px 14px 20px;
+                text-align: center;
+                font-size: 0.84rem;
+                line-height: 1.5;
+                color: #cbd5e1;
+                background: rgba(15, 23, 42, 0.92);
+                border-top: 1px solid rgba(148, 163, 184, 0.2);
+            }
+            html[data-theme="daylight"] .audit-media-toggle-pill,
+            html[data-theme="tropical"] .audit-media-toggle-pill {
+                background: rgba(3, 105, 161, 0.1);
+                border-color: rgba(3, 105, 161, 0.32);
+                color: var(--accent-blue, #0369a1);
+            }
+            html[data-theme="daylight"] .audit-media-toggle-pill.is-open,
+            html[data-theme="tropical"] .audit-media-toggle-pill.is-open {
+                background: var(--accent-blue, #0369a1);
+                color: #ffffff;
+            }
+            html[data-theme="daylight"] .audit-media-add-pill,
+            html[data-theme="tropical"] .audit-media-add-pill {
+                background: rgba(5, 150, 105, 0.1);
+                border-color: rgba(5, 150, 105, 0.4);
+                color: #047857;
+            }
+            html[data-theme="daylight"] .audit-upload-feedback.is-error,
+            html[data-theme="tropical"] .audit-upload-feedback.is-error {
+                color: #991b1b;
+            }
+            @media screen and (max-width: 640px) {
+                .audit-upload-form-grid {
+                    grid-template-columns: 1fr;
+                }
+                .audit-media-grid {
+                    grid-template-columns: 1fr;
+                }
+            }
         `;
         document.head.appendChild(style);
     }
@@ -811,8 +1268,34 @@
                </button>`
             : '';
 
+        const stepImages = getStepClinicalImages(step);
+        const isMediaOpen = !!expandedMediaStepsMap[stepIndex];
+        const canManageImages = canManageAuditImages(caseData);
+
+        const mediaTogglePillHtml = stepImages.length > 0
+            ? `<button type="button"
+                       class="mc-rad-link-pill audit-media-toggle-pill ${isMediaOpen ? 'is-open' : ''}"
+                       aria-expanded="${isMediaOpen ? 'true' : 'false'}"
+                       aria-controls="audit-media-drawer-${stepIndex}"
+                       onclick="window.toggleAuditMediaDrawer(${stepIndex})"
+                       title="${isMediaOpen ? 'Befundbilder einklappen' : 'Befundbilder ausklappen'}">
+                   🖼️ Befundbilder (${stepImages.length}) <span class="audit-media-chevron">${isMediaOpen ? '▴' : '▾'}</span>
+               </button>`
+            : '';
+
+        const mediaAddPillHtml = canManageImages
+            ? `<button type="button"
+                       class="mc-rad-link-pill audit-media-add-pill"
+                       onclick="window.openAuditImageUploadModal(${stepIndex})"
+                       title="Klinisches Bild oder Befund zu diesem Abschnitt hochladen">
+                   ＋ Bild
+               </button>`
+            : '';
+
         return `
             ${stepRadHtml}
+            ${mediaTogglePillHtml}
+            ${mediaAddPillHtml}
             ${focusAssistBtnHtml}
             ${foundErrorsCount > 0 ? `<span class="case-status-pill audit-error-badge">🚨 ${foundErrorsCount} Fehler enttarnt</span>` : ''}
             ${isStepCleared ? `<span class="case-status-pill status-solved">✓ Validiert</span>` : ''}
@@ -1032,6 +1515,9 @@
                 activeFindingIndexMap = {};
                 socraticRevealedMap = {};
                 liveHypothesisDrafts = {};
+                expandedMediaStepsMap = {};
+                if (typeof window.closeAuditImageLightbox === 'function') window.closeAuditImageLightbox();
+                if (typeof window.closeAuditImageUploadModal === 'function') window.closeAuditImageUploadModal();
             }
 
             if (!Array.isArray(caseData.timeline) || caseData.timeline.length === 0) {
@@ -1204,6 +1690,8 @@
                             </div>
                             ${statusBadgesHtml}
                         </header>
+
+                        ${buildStepMediaDrawerHtml(stepIndex, caseData)}
 
                         <div class="step-content audit-editorial-body">
                             ${paragraphsHTML}
@@ -1869,6 +2357,782 @@ Bewerte in maximal 2–3 präzisen Sätzen auf Deutsch: Was stimmt an seiner Üb
         if (btnEl) {
             btnEl.textContent = exportedCount > 0 ? `✓ ${exportedCount} im Depot gesichert` : 'Keine Fehler offen';
         }
+    };
+
+    // ----------------------------------------------------------------------
+    // 7b. KLINISCHE BEFUNDBILDER (UPLOAD, SUPABASE STORAGE, DRAWER & LIGHTBOX)
+    // ----------------------------------------------------------------------
+    function getAuditSupabaseClient() {
+        return window.supabaseClient || window.supabase || window.sb || window.supabase_client || null;
+    }
+
+    function isSafeImageUrl(url) {
+        if (!url || typeof url !== 'string') return false;
+        const trimmed = url.trim();
+        return /^https?:\/\//i.test(trimmed);
+    }
+
+    function getStepClinicalImages(step) {
+        if (!step || !Array.isArray(step.clinical_images)) return [];
+        return step.clinical_images.filter(img => img && typeof img === 'object' && isSafeImageUrl(img.url));
+    }
+
+    function isCreatorAccount() {
+        if (typeof window.isCurrentUserCreator === 'function') {
+            return window.isCurrentUserCreator();
+        }
+        return window.currentUserRole === 'creator';
+    }
+
+    function canManageAuditImages(caseData) {
+        if (!caseData || !caseData.case_id || window.isSpecialtyBlindMode) return false;
+        if (caseData.case_id === 'MYELON_MASTER_001_USB') return false;
+
+        const isPublicCloud = !!(window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(caseData.case_id));
+        if (isPublicCloud) {
+            return isCreatorAccount();
+        }
+        // Eigene private/lokale Fälle: Hochladen erlaubt, wenn Supabase-Session aktiv ist
+        return !!window.currentSessionUser;
+    }
+
+    function buildStepMediaDrawerHtml(stepIndex, caseData) {
+        const step = caseData?.timeline?.[stepIndex];
+        const images = getStepClinicalImages(step);
+        const isOpen = !!expandedMediaStepsMap[stepIndex] && images.length > 0;
+        const canManage = canManageAuditImages(caseData);
+
+        if (images.length === 0) {
+            return `<div class="audit-media-drawer" id="audit-media-drawer-${stepIndex}" aria-hidden="true"></div>`;
+        }
+
+        const cardsHtml = images.map((img, imgIdx) => {
+            const safeTitle = escapeAuditHtml(img.title || `Befund ${imgIdx + 1}`);
+            const safeModality = escapeAuditHtml(img.modality || 'Befund');
+            const safeCaption = escapeAuditHtml(img.caption || '');
+            const safeUrl = escapeAuditHtml(img.url);
+            const safeIdJs = escapeAuditJsAttr(img.id || String(imgIdx));
+
+            return `
+                <figure class="audit-media-card">
+                    <div class="audit-media-thumb-wrap"
+                         data-preserve-dark
+                         role="button"
+                         tabindex="0"
+                         onclick="window.openAuditImageLightbox(${stepIndex}, ${imgIdx})"
+                         onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openAuditImageLightbox(${stepIndex}, ${imgIdx});}"
+                         title="Klicken zum Vergrößern & Befunden">
+                        <img src="${safeUrl}" alt="${safeTitle}" class="audit-media-thumb" loading="lazy" decoding="async" />
+                        <span class="audit-media-modality-pill">${safeModality}</span>
+                        <span class="audit-media-zoom-hint">🔍 Vergrößern</span>
+                    </div>
+                    <figcaption class="audit-media-meta">
+                        <div class="audit-media-meta-top">
+                            <span class="audit-media-title">${safeTitle}</span>
+                            ${canManage ? `
+                                <button type="button"
+                                        class="audit-media-delete-btn"
+                                        onclick="window.deleteAuditClinicalImage(${stepIndex}, '${safeIdJs}')"
+                                        title="Bild aus Fall entfernen"
+                                        aria-label="Bild löschen">🗑️</button>
+                            ` : ''}
+                        </div>
+                        ${safeCaption ? `<p class="audit-media-caption">${safeCaption}</p>` : ''}
+                    </figcaption>
+                </figure>
+            `;
+        }).join('');
+
+        return `
+            <div class="audit-media-drawer ${isOpen ? 'is-open' : ''}"
+                 id="audit-media-drawer-${stepIndex}"
+                 aria-hidden="${isOpen ? 'false' : 'true'}">
+                <div class="audit-media-drawer-inner">
+                    <div class="audit-media-drawer-bar">
+                        <span class="audit-media-drawer-label">🖼️ Klinische Bilder & Befunde (${images.length})</span>
+                        <div class="audit-media-drawer-actions">
+                            ${canManage ? `
+                                <button type="button" class="ghost-tool-btn audit-media-mini-btn"
+                                        onclick="window.openAuditImageUploadModal(${stepIndex})">
+                                    ＋ Weiteres Bild
+                                </button>
+                            ` : ''}
+                            <button type="button" class="ghost-tool-btn audit-media-mini-btn"
+                                    onclick="window.toggleAuditMediaDrawer(${stepIndex}, false)">
+                                Einklappen ▴
+                            </button>
+                        </div>
+                    </div>
+                    <div class="audit-media-grid">
+                        ${cardsHtml}
+                    </div>
+                </div>
+            </div>
+        `;
+    }
+
+    function refreshAuditMediaSectionInPlace(stepIndex) {
+        const caseData = getActiveCase();
+        if (!caseData) return;
+
+        updateStepHeaderStatus(stepIndex);
+
+        const existingDrawer = document.getElementById(`audit-media-drawer-${stepIndex}`);
+        if (existingDrawer) {
+            const temp = document.createElement('div');
+            temp.innerHTML = buildStepMediaDrawerHtml(stepIndex, caseData).trim();
+            const replacement = temp.firstElementChild;
+            if (replacement) existingDrawer.replaceWith(replacement);
+        }
+    }
+
+    window.toggleAuditMediaDrawer = function(stepIndex, forceState) {
+        const caseData = getActiveCase();
+        const step = caseData?.timeline?.[stepIndex];
+        if (!step) return;
+
+        const images = getStepClinicalImages(step);
+        if (images.length === 0) {
+            expandedMediaStepsMap[stepIndex] = false;
+            return;
+        }
+
+        const nextOpen = typeof forceState === 'boolean' ? forceState : !expandedMediaStepsMap[stepIndex];
+        expandedMediaStepsMap[stepIndex] = nextOpen;
+
+        const drawer = document.getElementById(`audit-media-drawer-${stepIndex}`);
+        if (drawer) {
+            drawer.classList.toggle('is-open', nextOpen);
+            drawer.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+        }
+
+        updateStepHeaderStatus(stepIndex);
+        if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
+    };
+
+    // Client-seitige Bildkompression (max. 1920px, WebP/JPEG -> schnell & EKG-scharf)
+    async function compressImageForUpload(file) {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+            throw new Error('Bitte wähle eine gültige Bilddatei (JPG, PNG, WebP oder GIF).');
+        }
+        if (file.size > 15 * 1024 * 1024) {
+            throw new Error('Die Bilddatei ist größer als 15 MB. Bitte verkleinere sie vorab.');
+        }
+
+        // Animierte GIFs unverändert lassen
+        if (file.type === 'image/gif') {
+            return { blob: file, contentType: 'image/gif', ext: 'gif' };
+        }
+
+        const loadImg = () => new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => {
+                URL.revokeObjectURL(url);
+                resolve(img);
+            };
+            img.onerror = () => {
+                URL.revokeObjectURL(url);
+                reject(new Error('Bild konnte im Browser nicht dekodiert werden.'));
+            };
+            img.src = url;
+        });
+
+        try {
+            const img = await loadImg();
+            const MAX_DIM = 1920;
+            let width = img.naturalWidth || img.width;
+            let height = img.naturalHeight || img.height;
+
+            if (width > MAX_DIM || height > MAX_DIM) {
+                const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+                width = Math.max(1, Math.round(width * ratio));
+                height = Math.max(1, Math.round(height * ratio));
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Canvas nicht verfügbar');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const toBlobAsync = (mime, quality) => new Promise(resolve => {
+                canvas.toBlob(b => resolve(b), mime, quality);
+            });
+
+            let blob = await toBlobAsync('image/webp', 0.86);
+            let contentType = 'image/webp';
+            let ext = 'webp';
+
+            if (!blob || blob.type !== 'image/webp') {
+                blob = await toBlobAsync('image/jpeg', 0.88);
+                contentType = 'image/jpeg';
+                ext = 'jpg';
+            }
+
+            if (!blob || blob.size > 9.5 * 1024 * 1024) {
+                throw new Error('Komprimiertes Bild überschreitet das 10-MB-Storage-Limit.');
+            }
+
+            return { blob, contentType, ext };
+        } catch (_compressErr) {
+            if (file.size <= 10 * 1024 * 1024) {
+                const fallbackExt = (file.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
+                return { blob: file, contentType: file.type || 'image/png', ext: fallbackExt };
+            }
+            throw _compressErr;
+        }
+    }
+
+    function cleanupUploadModalListeners() {
+        if (pendingPreviewObjectUrl) {
+            URL.revokeObjectURL(pendingPreviewObjectUrl);
+            pendingPreviewObjectUrl = null;
+        }
+        if (activeUploadPasteHandler) {
+            document.removeEventListener('paste', activeUploadPasteHandler);
+            activeUploadPasteHandler = null;
+        }
+        if (activeUploadKeyHandler) {
+            document.removeEventListener('keydown', activeUploadKeyHandler);
+            activeUploadKeyHandler = null;
+        }
+        pendingUploadFile = null;
+        pendingUploadStepIndex = null;
+    }
+
+    window.closeAuditImageUploadModal = function() {
+        const modal = document.getElementById('audit-image-upload-modal');
+        if (modal) modal.remove();
+        cleanupUploadModalListeners();
+    };
+
+    function setPendingUploadFile(file) {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+            setUploadModalFeedback('Bitte eine gültige Bilddatei auswählen oder per Strg/Cmd+V einfügen.', true);
+            return;
+        }
+        if (file.size > 15 * 1024 * 1024) {
+            setUploadModalFeedback('Datei zu groß (max. 15 MB vor Kompression).', true);
+            return;
+        }
+
+        pendingUploadFile = file;
+        if (pendingPreviewObjectUrl) URL.revokeObjectURL(pendingPreviewObjectUrl);
+        pendingPreviewObjectUrl = URL.createObjectURL(file);
+
+        const previewWrap = document.getElementById('audit-upload-preview-wrap');
+        const previewImg = document.getElementById('audit-upload-preview-img');
+        const fileInfo = document.getElementById('audit-upload-file-info');
+        const dropPlaceholder = document.getElementById('audit-upload-drop-placeholder');
+        const titleInput = document.getElementById('audit-upload-title');
+
+        if (previewImg) previewImg.src = pendingPreviewObjectUrl;
+        if (previewWrap) previewWrap.style.display = 'flex';
+        if (dropPlaceholder) dropPlaceholder.style.display = 'none';
+        if (fileInfo) {
+            const kb = Math.round(file.size / 1024);
+            fileInfo.textContent = `${file.name || 'Zwischenablage.png'} (${kb >= 1024 ? (kb / 1024).toFixed(1) + ' MB' : kb + ' KB'})`;
+        }
+        if (titleInput && !titleInput.value.trim() && file.name) {
+            const cleanBase = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+            if (cleanBase && cleanBase.toLowerCase() !== 'image') {
+                titleInput.value = cleanBase.slice(0, 80);
+            }
+        }
+        setUploadModalFeedback('', false);
+    }
+
+    function setUploadModalFeedback(message, isError = false) {
+        const fb = document.getElementById('audit-upload-feedback');
+        if (!fb) return;
+        if (!message) {
+            fb.style.display = 'none';
+            fb.textContent = '';
+            return;
+        }
+        fb.style.display = 'block';
+        fb.className = `audit-upload-feedback ${isError ? 'is-error' : 'is-info'}`;
+        fb.textContent = message;
+    }
+
+    window.openAuditImageUploadModal = function(stepIndex) {
+        const caseData = getActiveCase();
+        const step = caseData?.timeline?.[stepIndex];
+        if (!caseData || !step) return;
+
+        if (!canManageAuditImages(caseData)) {
+            alert('Du hast keine Berechtigung, Bilder in diesem Fall hochzuladen. (Für Cloud-Fälle ist ein Creator-Login erforderlich.)');
+            return;
+        }
+
+        window.closeAuditImageUploadModal();
+        pendingUploadStepIndex = Number(stepIndex);
+
+        const isPublicCloud = !!(window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(caseData.case_id));
+        const syncNotice = isPublicCloud
+            ? '☁️ Öffentlicher Cloud-Fall: Dieses Bild wird nach dem Upload automatisch bei allen Nutzern sichtbar.'
+            : '☁️ Privater/Lokaler Fall: Das Bild wird dauerhaft am Fall gespeichert (und beim Veröffentlichen übernommen).';
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'audit-image-upload-modal';
+        backdrop.className = 'mc-dialog-backdrop';
+        backdrop.innerHTML = `
+            <div class="mc-dialog-card audit-upload-modal-card" role="dialog" aria-modal="true" aria-labelledby="audit-upload-modal-title">
+                <div class="mc-dialog-kicker">Abschnitt ${stepIndex + 1} · ${escapeAuditHtml(step.phase || 'Klinischer Verlauf')}</div>
+                <div class="mc-dialog-title" id="audit-upload-modal-title">Klinisches Bild / Befund hochladen</div>
+                <div class="audit-upload-cloud-hint">${escapeAuditHtml(syncNotice)}</div>
+
+                <div class="audit-upload-dropzone" id="audit-upload-dropzone" tabindex="0">
+                    <input type="file" id="audit-upload-file-input" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none;" />
+                    <div id="audit-upload-drop-placeholder" class="audit-upload-drop-placeholder">
+                        <div style="font-size:1.5rem; margin-bottom:4px;">🖼️</div>
+                        <div style="font-weight:700;">Bild hier ablegen, anklicken oder mit <kbd>Cmd/Strg+V</kbd> einfügen</div>
+                        <div style="font-size:0.74rem; opacity:0.75; margin-top:3px;">JPG, PNG, WebP oder GIF · automatische WebP-Optimierung</div>
+                    </div>
+                    <div id="audit-upload-preview-wrap" class="audit-upload-preview-wrap" style="display:none;" data-preserve-dark>
+                        <img id="audit-upload-preview-img" class="audit-upload-preview-img" alt="Vorschau" />
+                        <div class="audit-upload-preview-bar">
+                            <span id="audit-upload-file-info"></span>
+                            <span class="audit-upload-change-hint">Klicken zum Ändern</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="audit-upload-form-grid">
+                    <div class="mc-dialog-field">
+                        <label class="mc-dialog-label" for="audit-upload-modality">Modalität / Typ</label>
+                        <select id="audit-upload-modality" class="mc-dialog-select">
+                            ${AUDIT_IMAGE_MODALITIES.map(m => `<option value="${escapeAuditHtml(m)}">${escapeAuditHtml(m)}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="mc-dialog-field">
+                        <label class="mc-dialog-label" for="audit-upload-title">Titel *</label>
+                        <input type="text" id="audit-upload-title" class="mc-dialog-input" maxlength="90"
+                               placeholder="z. B. 12-Kanal-EKG bei Aufnahme" autocomplete="off" />
+                    </div>
+                </div>
+
+                <div class="mc-dialog-field">
+                    <label class="mc-dialog-label" for="audit-upload-caption">Befund-Notiz / Beschreibung (optional)</label>
+                    <textarea id="audit-upload-caption" class="mc-dialog-input audit-upload-textarea" rows="2" maxlength="400"
+                              placeholder="Optionaler klinischer Kontext (Achtung: keine Lösung vorwegnehmen)..."></textarea>
+                </div>
+
+                <div id="audit-upload-feedback" class="audit-upload-feedback" style="display:none;"></div>
+
+                <div class="mc-dialog-actions">
+                    <button type="button" class="action-btn secondary btn-sm" onclick="window.closeAuditImageUploadModal()">Abbrechen</button>
+                    <button type="button" class="action-btn btn-sm" id="audit-upload-submit-btn" onclick="window.submitAuditImageUpload()">
+                        ☁️ Hochladen & speichern
+                    </button>
+                </div>
+            </div>
+        `;
+
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) window.closeAuditImageUploadModal();
+        });
+
+        document.body.appendChild(backdrop);
+
+        const dropzone = document.getElementById('audit-upload-dropzone');
+        const fileInput = document.getElementById('audit-upload-file-input');
+
+        if (dropzone && fileInput) {
+            dropzone.addEventListener('click', () => fileInput.click());
+            dropzone.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInput.click();
+                }
+            });
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files && e.target.files[0]) {
+                    setPendingUploadFile(e.target.files[0]);
+                }
+            });
+            ['dragenter', 'dragover'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.add('is-dragover');
+                });
+            });
+            ['dragleave', 'drop'].forEach(evtName => {
+                dropzone.addEventListener(evtName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropzone.classList.remove('is-dragover');
+                });
+            });
+            dropzone.addEventListener('drop', (e) => {
+                const dropped = e.dataTransfer?.files?.[0];
+                if (dropped) setPendingUploadFile(dropped);
+            });
+        }
+
+        // Direktes Einfügen von Screenshots aus der Zwischenablage (Cmd+V / Ctrl+V)
+        activeUploadPasteHandler = (e) => {
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (const item of Array.from(items)) {
+                if (item.type && item.type.startsWith('image/')) {
+                    const blob = item.getAsFile();
+                    if (blob) {
+                        e.preventDefault();
+                        setPendingUploadFile(blob);
+                        break;
+                    }
+                }
+            }
+        };
+        document.addEventListener('paste', activeUploadPasteHandler);
+
+        activeUploadKeyHandler = (e) => {
+            if (e.key === 'Escape') window.closeAuditImageUploadModal();
+        };
+        document.addEventListener('keydown', activeUploadKeyHandler);
+    };
+
+    window.submitAuditImageUpload = async function() {
+        const stepIndex = pendingUploadStepIndex;
+        const caseData = getActiveCase();
+        const step = caseData?.timeline?.[stepIndex];
+        if (!caseData || !step) return;
+
+        if (!pendingUploadFile) {
+            setUploadModalFeedback('Bitte wähle zuerst ein Bild aus oder füge eines aus der Zwischenablage ein.', true);
+            return;
+        }
+
+        const titleEl = document.getElementById('audit-upload-title');
+        const modalityEl = document.getElementById('audit-upload-modality');
+        const captionEl = document.getElementById('audit-upload-caption');
+        const submitBtn = document.getElementById('audit-upload-submit-btn');
+
+        const title = (titleEl?.value || '').trim();
+        const modality = (modalityEl?.value || 'Klinikfoto').trim();
+        const caption = (captionEl?.value || '').trim();
+
+        if (!title) {
+            setUploadModalFeedback('Bitte gib einen kurzen Titel für das Bild ein (z. B. „Röntgen Thorax“).', true);
+            titleEl?.focus();
+            return;
+        }
+
+        const sb = getAuditSupabaseClient();
+        if (!sb || !sb.storage || !sb.auth) {
+            setUploadModalFeedback('Supabase-Verbindung nicht verfügbar. Bitte Seite neu laden und einloggen.', true);
+            return;
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = '⏳ Optimiere & lade hoch...';
+        }
+        setUploadModalFeedback('Bild wird optimiert und in Supabase Storage hochgeladen...', false);
+
+        let uploadedStoragePath = null;
+
+        try {
+            const { data: { session } } = await sb.auth.getSession();
+            const user = session?.user;
+            if (!user) {
+                throw new Error('Bitte melde dich zuerst an, um Bilder hochzuladen.');
+            }
+
+            const { blob, contentType, ext } = await compressImageForUpload(pendingUploadFile);
+
+            const isPublicCloud = !!(window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(caseData.case_id));
+            const userIsCreator = isCreatorAccount();
+            const safeCaseId = String(caseData.case_id).replace(/[^a-zA-Z0-9_-]/g, '_');
+            const imgId = `img_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+            const folderPrefix = (isPublicCloud || userIsCreator)
+                ? `public/${safeCaseId}`
+                : `private/${user.id}/${safeCaseId}`;
+            uploadedStoragePath = `${folderPrefix}/step_${stepIndex}/${imgId}.${ext}`;
+
+            const { error: uploadErr } = await sb.storage
+                .from(AUDIT_IMAGES_BUCKET)
+                .upload(uploadedStoragePath, blob, {
+                    contentType,
+                    cacheControl: '31536000',
+                    upsert: false
+                });
+
+            if (uploadErr) {
+                throw new Error(`Storage-Upload fehlgeschlagen: ${uploadErr.message}`);
+            }
+
+            const { data: pubData } = sb.storage
+                .from(AUDIT_IMAGES_BUCKET)
+                .getPublicUrl(uploadedStoragePath);
+
+            const publicUrl = pubData?.publicUrl;
+            if (!publicUrl) {
+                throw new Error('Konnte öffentliche Bild-URL aus Supabase Storage nicht erzeugen.');
+            }
+
+            const newImageEntry = {
+                id: imgId,
+                url: publicUrl,
+                storage_path: uploadedStoragePath,
+                title,
+                modality,
+                caption,
+                uploaded_at: new Date().toISOString(),
+                uploaded_by: user.id
+            };
+
+            if (!Array.isArray(step.clinical_images)) {
+                step.clinical_images = [];
+            }
+            step.clinical_images.push(newImageEntry);
+
+            if (typeof window.persistCaseDataUpdate !== 'function') {
+                step.clinical_images = step.clinical_images.filter(i => i.id !== imgId);
+                await sb.storage.from(AUDIT_IMAGES_BUCKET).remove([uploadedStoragePath]).catch(() => {});
+                throw new Error('persistCaseDataUpdate() fehlt in js/app.js.');
+            }
+
+            const persistRes = await window.persistCaseDataUpdate(caseData);
+            if (!persistRes.localSaved || (isPublicCloud && !persistRes.cloudSynced)) {
+                // Rollback bei fehlgeschlagenem Cloud-Save, damit keine verwaisten Dateien bleiben
+                step.clinical_images = step.clinical_images.filter(i => i.id !== imgId);
+                await sb.storage.from(AUDIT_IMAGES_BUCKET).remove([uploadedStoragePath]).catch(() => {});
+                throw new Error(persistRes.error || 'Fall-Update in der Cloud fehlgeschlagen.');
+            }
+
+            expandedMediaStepsMap[stepIndex] = true;
+            window.closeAuditImageUploadModal();
+            refreshAuditMediaSectionInPlace(stepIndex);
+
+            if (typeof window.triggerHaptic === 'function') window.triggerHaptic(10);
+            if (typeof window.showScorePopup === 'function') {
+                window.showScorePopup(
+                    persistRes.cloudTarget === 'public'
+                        ? '☁️ Bild für alle Nutzer gespeichert!'
+                        : '🖼️ Bild dauerhaft am Fall gespeichert!',
+                    'positive'
+                );
+            }
+        } catch (err) {
+            console.error('[AuditMedia] Upload-Fehler:', err);
+            setUploadModalFeedback(err?.message || 'Upload fehlgeschlagen.', true);
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = '☁️ Hochladen & speichern';
+            }
+        }
+    };
+
+    window.deleteAuditClinicalImage = async function(stepIndex, imageId) {
+        if (isDeletingAuditImage) return;
+        const caseData = getActiveCase();
+        const step = caseData?.timeline?.[stepIndex];
+        if (!caseData || !step || !canManageAuditImages(caseData)) return;
+
+        const images = Array.isArray(step.clinical_images) ? step.clinical_images : [];
+        const target = images.find(img => img && String(img.id) === String(imageId));
+        if (!target) return;
+
+        let confirmed = false;
+        if (window.MedUI && typeof window.MedUI.openDialog === 'function') {
+            confirmed = !!(await window.MedUI.openDialog({
+                kicker: 'Befundbild entfernen',
+                title: `„${target.title || 'Bild'}“ wirklich löschen?`,
+                message: 'Das Bild wird aus diesem Abschnitt und aus dem Cloud-Speicher entfernt.',
+                confirmText: 'Bild löschen',
+                cancelText: 'Abbrechen',
+                danger: true
+            }));
+        } else {
+            confirmed = window.confirm(`Bild „${target.title || 'Befund'}“ wirklich aus diesem Abschnitt löschen?`);
+        }
+        if (!confirmed) return;
+
+        isDeletingAuditImage = true;
+        const backupImages = [...images];
+        step.clinical_images = images.filter(img => img && String(img.id) !== String(imageId));
+
+        try {
+            const persistRes = typeof window.persistCaseDataUpdate === 'function'
+                ? await window.persistCaseDataUpdate(caseData)
+                : { localSaved: false, error: 'persistCaseDataUpdate fehlt' };
+
+            const isPublicCloud = !!(window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(caseData.case_id));
+            if (!persistRes.localSaved || (isPublicCloud && !persistRes.cloudSynced)) {
+                step.clinical_images = backupImages;
+                alert(`Löschen fehlgeschlagen: ${persistRes.error || 'Cloud-Update abgelehnt'}`);
+                return;
+            }
+
+            // Datei aus Supabase Storage aufräumen (Best-Effort)
+            const sb = getAuditSupabaseClient();
+            if (sb && sb.storage && target.storage_path) {
+                await sb.storage.from(AUDIT_IMAGES_BUCKET).remove([target.storage_path]).catch(err => {
+                    console.warn('[AuditMedia] Storage-Cleanup übersprungen:', err);
+                });
+            }
+
+            if (step.clinical_images.length === 0) {
+                expandedMediaStepsMap[stepIndex] = false;
+            }
+            refreshAuditMediaSectionInPlace(stepIndex);
+
+            if (typeof window.showScorePopup === 'function') {
+                window.showScorePopup('🗑️ Befundbild entfernt', 'positive');
+            }
+        } catch (err) {
+            step.clinical_images = backupImages;
+            console.error('[AuditMedia] Löschfehler:', err);
+            alert(`Fehler beim Löschen: ${err?.message || err}`);
+        } finally {
+            isDeletingAuditImage = false;
+        }
+    };
+
+    // --- KLINIK-LIGHTBOX (ZOOM, INVERTIEREN & NAVIGATION) ---
+    window.closeAuditImageLightbox = function() {
+        const el = document.getElementById('audit-image-lightbox');
+        if (el) el.remove();
+        if (activeLightboxKeyHandler) {
+            document.removeEventListener('keydown', activeLightboxKeyHandler);
+            activeLightboxKeyHandler = null;
+        }
+        auditLightboxState = null;
+    };
+
+    function updateAuditLightboxView() {
+        if (!auditLightboxState) return;
+        const caseData = getActiveCase();
+        const images = getStepClinicalImages(caseData?.timeline?.[auditLightboxState.stepIndex]);
+        if (!images.length) {
+            window.closeAuditImageLightbox();
+            return;
+        }
+        const idx = ((auditLightboxState.imageIndex % images.length) + images.length) % images.length;
+        auditLightboxState.imageIndex = idx;
+        const img = images[idx];
+
+        const imgEl = document.getElementById('audit-lb-img');
+        const titleEl = document.getElementById('audit-lb-title');
+        const modEl = document.getElementById('audit-lb-modality');
+        const capEl = document.getElementById('audit-lb-caption');
+        const zoomLbl = document.getElementById('audit-lb-zoom-lbl');
+        const counterEl = document.getElementById('audit-lb-counter');
+        const invBtn = document.getElementById('audit-lb-invert-btn');
+
+        if (imgEl) {
+            imgEl.src = img.url;
+            imgEl.alt = img.title || 'Befundbild';
+            imgEl.style.transform = `scale(${auditLightboxState.zoom})`;
+            imgEl.style.filter = auditLightboxState.inverted ? 'invert(1) hue-rotate(180deg)' : 'none';
+        }
+        if (titleEl) titleEl.textContent = img.title || `Befund ${idx + 1}`;
+        if (modEl) modEl.textContent = img.modality || 'Befund';
+        if (capEl) {
+            capEl.textContent = img.caption || '';
+            capEl.style.display = img.caption ? 'block' : 'none';
+        }
+        if (zoomLbl) zoomLbl.textContent = `${Math.round(auditLightboxState.zoom * 100)}%`;
+        if (counterEl) counterEl.textContent = images.length > 1 ? `${idx + 1} / ${images.length}` : '';
+        if (invBtn) invBtn.classList.toggle('is-active', !!auditLightboxState.inverted);
+    }
+
+    window.stepAuditLightboxZoom = function(delta) {
+        if (!auditLightboxState) return;
+        if (delta === 0) {
+            auditLightboxState.zoom = 1;
+        } else {
+            auditLightboxState.zoom = Math.max(0.5, Math.min(3.5, Number((auditLightboxState.zoom + delta).toFixed(2))));
+        }
+        updateAuditLightboxView();
+    };
+
+    window.toggleAuditLightboxInvert = function() {
+        if (!auditLightboxState) return;
+        auditLightboxState.inverted = !auditLightboxState.inverted;
+        updateAuditLightboxView();
+    };
+
+    window.stepAuditLightboxImage = function(delta) {
+        if (!auditLightboxState) return;
+        auditLightboxState.imageIndex += delta;
+        auditLightboxState.zoom = 1;
+        updateAuditLightboxView();
+    };
+
+    window.openAuditImageLightbox = function(stepIndex, imageIndex = 0) {
+        const caseData = getActiveCase();
+        const images = getStepClinicalImages(caseData?.timeline?.[stepIndex]);
+        if (!images.length) return;
+
+        window.closeAuditImageLightbox();
+        auditLightboxState = {
+            stepIndex: Number(stepIndex),
+            imageIndex: Number(imageIndex) || 0,
+            zoom: 1,
+            inverted: false
+        };
+
+        const overlay = document.createElement('div');
+        overlay.id = 'audit-image-lightbox';
+        overlay.className = 'audit-lightbox-backdrop lightbox-stage';
+        overlay.setAttribute('data-preserve-dark', 'true');
+        overlay.innerHTML = `
+            <div class="audit-lightbox-topbar" data-preserve-dark>
+                <div class="audit-lightbox-title-wrap">
+                    <span class="audit-media-modality-pill is-inline" id="audit-lb-modality"></span>
+                    <span class="audit-lightbox-title" id="audit-lb-title"></span>
+                    <span class="audit-lightbox-counter" id="audit-lb-counter"></span>
+                </div>
+                <div class="audit-lightbox-tools">
+                    <button type="button" class="audit-lb-btn" onclick="window.stepAuditLightboxZoom(-0.25)" title="Verkleinern">−</button>
+                    <span class="audit-lb-zoom-val" id="audit-lb-zoom-lbl">100%</span>
+                    <button type="button" class="audit-lb-btn" onclick="window.stepAuditLightboxZoom(0.25)" title="Vergrößern">＋</button>
+                    <button type="button" class="audit-lb-btn" onclick="window.stepAuditLightboxZoom(0)" title="Zurücksetzen">1:1</button>
+                    <button type="button" class="audit-lb-btn" id="audit-lb-invert-btn" onclick="window.toggleAuditLightboxInvert()" title="Farben invertieren (Röntgen/EKG)">◐ Invert</button>
+                    <button type="button" class="audit-lb-btn is-close" onclick="window.closeAuditImageLightbox()" title="Schließen (ESC)">✕</button>
+                </div>
+            </div>
+            <div class="audit-lightbox-stage" id="audit-lb-stage" data-preserve-dark>
+                ${images.length > 1 ? `<button type="button" class="audit-lb-nav is-prev" onclick="window.stepAuditLightboxImage(-1)" aria-label="Vorheriges Bild">‹</button>` : ''}
+                <img id="audit-lb-img" class="audit-lightbox-img" alt="Klinischer Befund" />
+                ${images.length > 1 ? `<button type="button" class="audit-lb-nav is-next" onclick="window.stepAuditLightboxImage(1)" aria-label="Nächstes Bild">›</button>` : ''}
+            </div>
+            <div class="audit-lightbox-caption" id="audit-lb-caption" data-preserve-dark></div>
+        `;
+
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay || e.target.id === 'audit-lb-stage') {
+                window.closeAuditImageLightbox();
+            }
+        });
+
+        const stage = overlay.querySelector('#audit-lb-stage');
+        if (stage) {
+            stage.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                window.stepAuditLightboxZoom(e.deltaY < 0 ? 0.2 : -0.2);
+            }, { passive: false });
+        }
+
+        document.body.appendChild(overlay);
+        updateAuditLightboxView();
+
+        activeLightboxKeyHandler = (e) => {
+            if (e.key === 'Escape') window.closeAuditImageLightbox();
+            else if (e.key === 'ArrowRight') window.stepAuditLightboxImage(1);
+            else if (e.key === 'ArrowLeft') window.stepAuditLightboxImage(-1);
+            else if (e.key === '+' || e.key === '=') window.stepAuditLightboxZoom(0.25);
+            else if (e.key === '-') window.stepAuditLightboxZoom(-0.25);
+            else if (e.key === '0') window.stepAuditLightboxZoom(0);
+        };
+        document.addEventListener('keydown', activeLightboxKeyHandler);
     };
 
     // ----------------------------------------------------------------------
