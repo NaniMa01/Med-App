@@ -1,9 +1,10 @@
 /**
- * MedCheck – Klinik-Duell Module V4.1 (Quizduell Edition – Adaptive Multi-Device Viewport Engine)
+ * MedCheck – Klinik-Duell Module V4.2 (Quizduell Edition – Adaptive Viewport & Live Profile Avatars)
  * Features:
  *  - Authentischer Quizduell-Look: Kobaltblau-Sunburst-Arena, 3D-Glanz-Kacheln, interaktives Kategorie-Tortenrad
  *  - Adaptive Multi-Device Viewport Engine: Passt sich automatisch an PC, Laptop, Tablet & Smartphone (Hoch- & Querformat) an
  *  - Live ResizeObserver + CSS-Variablen (--qd-stage-h, --qd-wheel-size) + 2-Spalten-Desktop-Lobby + Landscape-Split + 1-Klick-Vollbild
+ *  - Echte Profilbilder (ProfileAvatarManager + Supabase-Sync + Match-State-Fallback + 1-Klick-Foto-Editor)
  *  - WebAudio Sound-Engine (klick, richtig, falsch, sieg) mit Mute-Toggle (Zero Dependencies)
  *  - 100 % kompatibel mit Supabase (`duel_matches`), Leitner-SRS, Lern-Depot, XP-System & 3 Bot-Stufen
  *  - Deterministischer State-Reconciler, interaktiver Runden-Inspektor & Tastatursteuerung (1-4 / A-D / Space / Esc)
@@ -317,7 +318,9 @@
         viewportBound: false,
         resizeObserver: null,
         viewVisibilityObserver: null,
-        viewportRafId: null
+        viewportRafId: null,
+        avatarUrlByEmail: new Map(),
+        avatarListenerBound: false
     };
 
     try {
@@ -386,12 +389,14 @@
     }
 
     function injectQuizduellStyles() {
-        if (document.getElementById('mc-klinikduell-qd-v41-styles')) return;
-        const legacy = document.getElementById('mc-klinikduell-qd-v4-styles');
-        if (legacy) legacy.remove();
+        if (document.getElementById('mc-klinikduell-qd-v42-styles')) return;
+        ['mc-klinikduell-qd-v4-styles', 'mc-klinikduell-qd-v41-styles'].forEach(oldId => {
+            const el = document.getElementById(oldId);
+            if (el) el.remove();
+        });
 
         const style = document.createElement('style');
-        style.id = 'mc-klinikduell-qd-v41-styles';
+        style.id = 'mc-klinikduell-qd-v42-styles';
         style.textContent = `
             /* ==================================================================
                KLINIK-DUELL V4.1 – ADAPTIVE QUIZ-DUELL ENGINE (PC / LAPTOP / TABLET / MOBILE)
@@ -934,17 +939,102 @@
                 flex: 1;
             }
 
+            .qd-mini-avatar,
+            .qd-avatar-sm,
+            .qd-avatar-wheel,
+            .qd-avatar-lg {
+                position: relative;
+                border-radius: 50%;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+                flex-shrink: 0;
+                user-select: none;
+            }
+
             .qd-mini-avatar {
                 width: 40px;
                 height: 40px;
-                border-radius: 50%;
-                display: flex;
-                align-items: center;
-                justify-content: center;
                 font-size: 1.3rem;
                 border: 2.5px solid rgba(255, 255, 255, 0.88);
                 box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
-                flex-shrink: 0;
+            }
+
+            .qd-avatar-sm {
+                width: 28px;
+                height: 28px;
+                font-size: 0.92rem;
+                border: 2px solid rgba(255, 255, 255, 0.88);
+                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+            }
+
+            .qd-avatar-wheel {
+                width: clamp(38px, 6vh, 48px);
+                height: clamp(38px, 6vh, 48px);
+                font-size: clamp(1.2rem, 2.4vh, 1.5rem);
+                border: 2.5px solid rgba(255, 255, 255, 0.9);
+                box-shadow: 0 5px 14px rgba(4, 30, 56, 0.36);
+            }
+
+            .qd-avatar-fallback {
+                position: relative;
+                z-index: 1;
+                line-height: 1;
+            }
+
+            .qd-avatar-photo {
+                position: absolute;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                object-fit: cover;
+                border-radius: 50%;
+                display: block;
+                z-index: 2;
+            }
+
+            .qd-avatar-editable {
+                cursor: pointer;
+                transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+            }
+
+            .qd-avatar-editable:hover,
+            .qd-avatar-editable:focus-visible {
+                transform: scale(1.06);
+                border-color: #bef264;
+                box-shadow: 0 0 0 3px rgba(190, 242, 100, 0.42), 0 8px 18px rgba(4, 30, 56, 0.45);
+                outline: none;
+            }
+
+            .qd-avatar-cam-overlay {
+                position: absolute;
+                inset: 0;
+                z-index: 3;
+                background: rgba(5, 30, 54, 0.62);
+                color: #ffffff;
+                font-size: 0.64rem;
+                font-weight: 800;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                opacity: 0;
+                transition: opacity 0.15s ease;
+                pointer-events: none;
+            }
+
+            .qd-avatar-editable:hover .qd-avatar-cam-overlay,
+            .qd-avatar-editable:focus-visible .qd-avatar-cam-overlay {
+                opacity: 1;
+            }
+
+            .qd-wheel-opp-row {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                margin: 2px 0;
             }
 
             .qd-match-info {
@@ -2078,6 +2168,24 @@
         startBackgroundPolling();
         updateSidebarBadge();
 
+        if (!state.avatarListenerBound) {
+            state.avatarListenerBound = true;
+            window.addEventListener('medcheck:avatarUpdated', (e) => {
+                const detail = e?.detail || {};
+                const myMail = (state.myEmail || '').toLowerCase().trim();
+                if (myMail) {
+                    if (isSafeAvatarSrc(detail.avatarUrl)) {
+                        state.avatarUrlByEmail.set(myMail, detail.avatarUrl.trim());
+                    } else {
+                        state.avatarUrlByEmail.delete(myMail);
+                    }
+                }
+                if (isDuelViewVisible() && state.viewMode !== 'playing_round') {
+                    render();
+                }
+            });
+        }
+
         const sb = getSupabase();
         if (sb && sb.auth) {
             sb.auth.onAuthStateChange(async () => {
@@ -2325,6 +2433,7 @@
             if (refreshed) state.activeMatch = refreshed;
         }
 
+        await prefetchMatchAvatars(state.matches);
         updateSidebarBadge();
     }
 
@@ -2478,8 +2587,15 @@
                             p2_answers: localRound.p2_answers || cloudRound.p2_answers || null
                         };
                     }
+                    if (!matchObj.match_state.p1_avatar_url && isCloudAvatarUrl(cloudState.p1_avatar_url)) {
+                        matchObj.match_state.p1_avatar_url = cloudState.p1_avatar_url;
+                    }
+                    if (!matchObj.match_state.p2_avatar_url && isCloudAvatarUrl(cloudState.p2_avatar_url)) {
+                        matchObj.match_state.p2_avatar_url = cloudState.p2_avatar_url;
+                    }
                 }
 
+                syncOwnAvatarIntoMatchState(matchObj);
                 reconcileMatchProgress(matchObj);
 
                 const { data: updatedRows, error: updateErr } = await sb
@@ -2507,6 +2623,7 @@
                 console.error('[Duel] Fehler beim Cloud-Update:', err);
             }
         } else {
+            syncOwnAvatarIntoMatchState(matchObj);
             reconcileMatchProgress(matchObj);
         }
 
@@ -2648,7 +2765,9 @@
             match_state: {
                 rounds: roundsObj,
                 p1_total_time_sec: 0,
-                p2_total_time_sec: 0
+                p2_total_time_sec: 0,
+                p1_avatar_url: getOwnCloudAvatarUrl() || null,
+                p2_avatar_url: getKnownCloudAvatarUrl(opponentEmail) || null
             },
             created_at: new Date().toISOString(),
             updated_at: new Date().toISOString()
@@ -3051,13 +3170,174 @@
         return QD_SLICE_PALETTE[idx].ribbon;
     }
 
-    function getAvatarForEmail(email) {
+    function isSafeAvatarSrc(val) {
+        if (!val || typeof val !== 'string') return false;
+        const s = val.trim();
+        return /^https?:\/\//i.test(s) || /^data:image\/(webp|jpeg|jpg|png|gif);base64,/i.test(s);
+    }
+
+    function isCloudAvatarUrl(val) {
+        return typeof val === 'string' && /^https?:\/\//i.test(val.trim());
+    }
+
+    function getOwnCloudAvatarUrl() {
+        const myMail = (state.myEmail || '').toLowerCase().trim();
+        if (window.ProfileAvatarManager && typeof window.ProfileAvatarManager.getMyAvatar === 'function') {
+            const mine = window.ProfileAvatarManager.getMyAvatar();
+            if (isCloudAvatarUrl(mine?.avatarUrl)) return mine.avatarUrl.trim();
+        }
+        const cached = myMail ? state.avatarUrlByEmail.get(myMail) : '';
+        return isCloudAvatarUrl(cached) ? cached : '';
+    }
+
+    function getKnownCloudAvatarUrl(email) {
+        const clean = String(email || '').toLowerCase().trim();
+        if (!clean || isBotEmail(clean)) return '';
+        if (window.ProfileAvatarManager && typeof window.ProfileAvatarManager.getAvatarForEmail === 'function') {
+            const found = window.ProfileAvatarManager.getAvatarForEmail(clean);
+            if (isCloudAvatarUrl(found)) return found.trim();
+        }
+        const cached = state.avatarUrlByEmail.get(clean);
+        return isCloudAvatarUrl(cached) ? cached : '';
+    }
+
+    function syncOwnAvatarIntoMatchState(matchObj) {
+        if (!matchObj || !matchObj.match_state) return;
+        const url = getOwnCloudAvatarUrl();
+        const myRole = getMyRole(matchObj);
+        if (myRole === 'p1') {
+            matchObj.match_state.p1_avatar_url = url || null;
+        } else {
+            matchObj.match_state.p2_avatar_url = url || null;
+        }
+    }
+
+    async function prefetchMatchAvatars(matchesList) {
+        const emailsSet = new Set();
+        const myMail = (state.myEmail || '').toLowerCase().trim();
+        if (myMail && myMail.includes('@') && !isBotEmail(myMail)) {
+            emailsSet.add(myMail);
+        }
+
+        (Array.isArray(matchesList) ? matchesList : []).forEach(m => {
+            if (!m) return;
+            const p1 = (m.player1_email || '').toLowerCase().trim();
+            const p2 = (m.player2_email || '').toLowerCase().trim();
+
+            // Zuerst direkt aus match_state seeden (funktioniert auch bei strengem RLS auf user_profiles!)
+            if (p1 && !isBotEmail(p1)) {
+                emailsSet.add(p1);
+                if (isCloudAvatarUrl(m.match_state?.p1_avatar_url) && !state.avatarUrlByEmail.has(p1)) {
+                    state.avatarUrlByEmail.set(p1, m.match_state.p1_avatar_url.trim());
+                }
+            }
+            if (p2 && !isBotEmail(p2)) {
+                emailsSet.add(p2);
+                if (isCloudAvatarUrl(m.match_state?.p2_avatar_url) && !state.avatarUrlByEmail.has(p2)) {
+                    state.avatarUrlByEmail.set(p2, m.match_state.p2_avatar_url.trim());
+                }
+            }
+        });
+
+        const emails = Array.from(emailsSet);
+        if (emails.length === 0) return;
+
+        // 1. Primär über ProfileAvatarManager laden (synchronisiert App-weiten Cache)
+        if (window.ProfileAvatarManager && typeof window.ProfileAvatarManager.prefetchAvatarsForEmails === 'function') {
+            try {
+                await window.ProfileAvatarManager.prefetchAvatarsForEmails(emails);
+                emails.forEach(mail => {
+                    const url = window.ProfileAvatarManager.getAvatarForEmail(mail);
+                    if (isSafeAvatarSrc(url)) {
+                        state.avatarUrlByEmail.set(mail, url.trim());
+                    }
+                });
+                return;
+            } catch (_e) {}
+        }
+
+        // 2. Direkter Supabase-Fallback, falls ProfileAvatarManager nicht geladen ist
+        const sb = getSupabase();
+        if (!sb) return;
+        const missing = emails.filter(e => !state.avatarUrlByEmail.has(e));
+        if (missing.length === 0) return;
+
+        try {
+            const { data, error } = await sb
+                .from('user_profiles')
+                .select('email, avatar_url')
+                .in('email', missing);
+            if (!error && Array.isArray(data)) {
+                data.forEach(row => {
+                    if (row?.email && isSafeAvatarSrc(row.avatar_url)) {
+                        state.avatarUrlByEmail.set(row.email.toLowerCase().trim(), row.avatar_url.trim());
+                    }
+                });
+            }
+        } catch (_e) {}
+    }
+
+    function getAvatarForEmail(email, match = null) {
         const clean = String(email || '').toLowerCase().trim();
         if (BOT_PROFILES[clean]) {
-            return { emoji: BOT_PROFILES[clean].avatar, bg: BOT_PROFILES[clean].avatarBg };
+            return { emoji: BOT_PROFILES[clean].avatar, bg: BOT_PROFILES[clean].avatarBg, imageUrl: '' };
         }
+
         const entry = QD_AVATAR_POOL[hashString(clean) % QD_AVATAR_POOL.length];
-        return { emoji: entry.emoji, bg: entry.bg };
+        let emoji = entry.emoji;
+        let imageUrl = '';
+
+        // 1. Eigener Account: Live-Stand aus ProfileAvatarManager (Foto oder gewähltes Emoji)
+        if (clean && clean === (state.myEmail || '').toLowerCase().trim()) {
+            if (window.ProfileAvatarManager && typeof window.ProfileAvatarManager.getMyAvatar === 'function') {
+                const mine = window.ProfileAvatarManager.getMyAvatar() || {};
+                if (isSafeAvatarSrc(mine.avatarUrl)) {
+                    imageUrl = mine.avatarUrl.trim();
+                } else if (mine.avatarEmoji) {
+                    emoji = mine.avatarEmoji;
+                }
+            }
+        }
+
+        // 2. ProfileAvatarManager Email-Cache
+        if (!imageUrl && clean && window.ProfileAvatarManager && typeof window.ProfileAvatarManager.getAvatarForEmail === 'function') {
+            const found = window.ProfileAvatarManager.getAvatarForEmail(clean);
+            if (isSafeAvatarSrc(found)) imageUrl = found.trim();
+        }
+
+        // 3. Lokaler Duell-Cache
+        if (!imageUrl && clean) {
+            const cached = state.avatarUrlByEmail.get(clean);
+            if (isSafeAvatarSrc(cached)) imageUrl = cached.trim();
+        }
+
+        // 4. Match-State Snapshot (garantiert Sichtbarkeit auch bei strengem user_profiles-RLS)
+        if (!imageUrl && match && match.match_state && clean) {
+            const p1Mail = (match.player1_email || '').toLowerCase().trim();
+            const p2Mail = (match.player2_email || '').toLowerCase().trim();
+            const snap = clean === p1Mail
+                ? match.match_state.p1_avatar_url
+                : (clean === p2Mail ? match.match_state.p2_avatar_url : '');
+            if (isSafeAvatarSrc(snap)) imageUrl = snap.trim();
+        }
+
+        return { emoji, bg: entry.bg, imageUrl };
+    }
+
+    function renderAvatarCircleHTML(avatar, { sizeClass = 'qd-mini-avatar', alt = 'Profilbild', id = '', editable = false, title = '' } = {}) {
+        const canEdit = Boolean(editable && window.ProfileAvatarManager && typeof window.ProfileAvatarManager.openModal === 'function');
+        const idAttr = id ? ` id="${escapeHtml(id)}"` : '';
+        const roleAttr = canEdit ? ' role="button" tabindex="0"' : '';
+        const titleAttr = title ? ` title="${escapeHtml(title)}"` : (canEdit ? ' title="Profilbild ändern"' : '');
+        const editCls = canEdit ? ' qd-avatar-editable' : '';
+
+        return `
+            <div class="${sizeClass}${editCls}"${idAttr} style="background:${avatar.bg};"${roleAttr}${titleAttr}>
+                <span class="qd-avatar-fallback" aria-hidden="true">${avatar.emoji}</span>
+                ${avatar.imageUrl ? `<img src="${escapeHtml(avatar.imageUrl)}" alt="${escapeHtml(alt)}" class="qd-avatar-photo" loading="lazy" decoding="async" onerror="this.remove()" />` : ''}
+                ${canEdit ? `<span class="qd-avatar-cam-overlay" aria-hidden="true">📷</span>` : ''}
+            </div>
+        `;
     }
 
     function formatPlayerDisplayName(email) {
@@ -3260,8 +3540,8 @@
                 <div class="qd-body">
                     <div class="qd-lobby-account-strip">
                         <span class="qd-lobby-pill-meta">
-                            ${state.isAuthenticated ? '🟢 Cloud aktiv:' : '🟠 Gastmodus:'}
-                            <strong>${escapeHtml(state.myEmail)}</strong>
+                            ${renderAvatarCircleHTML(getAvatarForEmail(state.myEmail), { sizeClass: 'qd-avatar-sm', alt: 'Dein Profilbild', id: 'qd-lobby-my-avatar', editable: true, title: 'Dein Profilbild ändern' })}
+                            <span>${state.isAuthenticated ? '🟢' : '🟠'} <strong>${escapeHtml(formatPlayerDisplayName(state.myEmail))}</strong></span>
                         </span>
                         <span class="qd-lobby-pill-meta">5 Runden · 15 Pkt. · 20s</span>
                     </div>
@@ -3381,7 +3661,7 @@
         const myScore = myRole === 'p1' ? match.p1_score : match.p2_score;
         const oppScore = myRole === 'p1' ? match.p2_score : match.p1_score;
         const oppEmail = myRole === 'p1' ? match.player2_email : match.player1_email;
-        const oppAvatar = getAvatarForEmail(oppEmail);
+        const oppAvatar = getAvatarForEmail(oppEmail, match);
         const isMyTurn = match.status === 'active' && match.turn_email.toLowerCase().trim() === state.myEmail.toLowerCase().trim();
 
         let pillHtml = '';
@@ -3408,7 +3688,7 @@
         return `
             <div class="qd-match-row ${isMyTurn ? 'is-my-turn' : ''}" data-match-id="${escapeHtml(match.id)}">
                 <div class="qd-match-row-left">
-                    <div class="qd-mini-avatar" style="background:${oppAvatar.bg};">${oppAvatar.emoji}</div>
+                    ${renderAvatarCircleHTML(oppAvatar, { sizeClass: 'qd-mini-avatar', alt: formatPlayerDisplayName(oppEmail) })}
                     <div class="qd-match-info">
                         <div class="qd-match-opp-name">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
                         <div class="qd-match-subline ${isMyTurn ? 'is-turn' : ''}">${escapeHtml(sublineText)}</div>
@@ -3435,8 +3715,8 @@
         const myScore = myRole === 'p1' ? m.p1_score : m.p2_score;
         const oppScore = myRole === 'p1' ? m.p2_score : m.p1_score;
         const oppEmail = myRole === 'p1' ? m.player2_email : m.player1_email;
-        const myAvatar = getAvatarForEmail(state.myEmail);
-        const oppAvatar = getAvatarForEmail(oppEmail);
+        const myAvatar = getAvatarForEmail(state.myEmail, m);
+        const oppAvatar = getAvatarForEmail(oppEmail, m);
         const isMyTurn = m.status === 'active' && m.turn_email.toLowerCase().trim() === state.myEmail.toLowerCase().trim();
 
         const myTotalTime = myRole === 'p1' ? (m.match_state.p1_total_time_sec || 0) : (m.match_state.p2_total_time_sec || 0);
@@ -3503,7 +3783,7 @@
                     <!-- HERO SCOREBOARD (EXAKT WIE QUIZ-DUELL RECHTS) -->
                     <div class="qd-hero-score">
                         <div class="qd-hero-player">
-                            <div class="qd-avatar-lg" style="background:${myAvatar.bg};">${myAvatar.emoji}</div>
+                            ${renderAvatarCircleHTML(myAvatar, { sizeClass: 'qd-avatar-lg', alt: formatPlayerDisplayName(state.myEmail), id: 'qd-hero-my-avatar', editable: true, title: 'Profilbild ändern' })}
                             <div class="qd-hero-name" title="${escapeHtml(state.myEmail)}">${escapeHtml(formatPlayerDisplayName(state.myEmail))}</div>
                             ${myTotalTime > 0 ? `<div class="qd-hero-time">⏱ ${myTotalTime.toFixed(1)}s</div>` : ''}
                         </div>
@@ -3515,7 +3795,7 @@
                         </div>
 
                         <div class="qd-hero-player">
-                            <div class="qd-avatar-lg" style="background:${oppAvatar.bg};">${oppAvatar.emoji}</div>
+                            ${renderAvatarCircleHTML(oppAvatar, { sizeClass: 'qd-avatar-lg', alt: formatPlayerDisplayName(oppEmail) })}
                             <div class="qd-hero-name" title="${escapeHtml(oppEmail)}">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
                             ${oppTotalTime > 0 && m.status === 'finished' ? `<div class="qd-hero-time">⏱ ${oppTotalTime.toFixed(1)}s</div>` : ''}
                         </div>
@@ -3632,6 +3912,7 @@
         const rNum = m.current_round;
         const myRole = getMyRole(m);
         const oppEmail = myRole === 'p1' ? m.player2_email : m.player1_email;
+        const oppAvatar = getAvatarForEmail(oppEmail, m);
         const options = m.match_state.rounds[rNum]?.category_options || getRandomCategoryChoices();
 
         return `
@@ -3642,7 +3923,10 @@
                     <div class="qd-wheel-screen">
                         <div class="qd-wheel-header">
                             <div class="qd-wheel-kicker">Wähle Kategorie gegen</div>
-                            <div class="qd-wheel-opponent">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
+                            <div class="qd-wheel-opp-row">
+                                ${renderAvatarCircleHTML(oppAvatar, { sizeClass: 'qd-avatar-wheel', alt: formatPlayerDisplayName(oppEmail) })}
+                                <div class="qd-wheel-opponent">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
+                            </div>
                             <div class="qd-wheel-subpill">Runde ${rNum} von 5 · 3 Fragen</div>
                         </div>
 
@@ -3662,6 +3946,7 @@
 
         const myRole = getMyRole(m);
         const oppEmail = myRole === 'p1' ? m.player2_email : m.player1_email;
+        const oppAvatar = getAvatarForEmail(oppEmail, m);
         const ribbonBg = getCategoryRibbonColor(q.category);
 
         return `
@@ -3672,6 +3957,7 @@
                         ${renderLiveArenaTilesHTML()}
                     </div>
                     <div class="qd-arena-top-right">
+                        ${renderAvatarCircleHTML(oppAvatar, { sizeClass: 'qd-avatar-sm', alt: formatPlayerDisplayName(oppEmail) })}
                         <div class="qd-arena-round-label">
                             Runde ${state.activeRoundNum} gegen ${escapeHtml(formatPlayerDisplayName(oppEmail))}
                         </div>
@@ -3736,8 +4022,24 @@
         });
     }
 
+    function bindEditableAvatarTrigger(elementId) {
+        const el = document.getElementById(elementId);
+        if (!el || !window.ProfileAvatarManager || typeof window.ProfileAvatarManager.openModal !== 'function') return;
+        el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            window.ProfileAvatarManager.openModal();
+        });
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                window.ProfileAvatarManager.openModal();
+            }
+        });
+    }
+
     function bindLobbyEvents() {
         bindCommonNavbarEvents();
+        bindEditableAvatarTrigger('qd-lobby-my-avatar');
 
         const emailInput = document.getElementById('duel-friend-email-input');
         emailInput?.addEventListener('input', e => {
@@ -3802,6 +4104,7 @@
 
     function bindMatchOverviewEvents() {
         bindCommonNavbarEvents();
+        bindEditableAvatarTrigger('qd-hero-my-avatar');
 
         const goLobby = async () => {
             state.statusMessage = null;
