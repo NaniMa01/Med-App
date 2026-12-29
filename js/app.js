@@ -3077,6 +3077,131 @@ async function syncModifiedCasesToSupabase(casesList) {
         console.warn('[Sync] Hintergrund-Sync zu Supabase übersprungen:', err);
     }
 }
+
+// ==========================================================================
+// EXPORTIERTER CASE-PERSISTENZ-HELPER (FÜR AUDIT-BILDER & IN-PLACE-UPDATES)
+// ==========================================================================
+window.isCurrentUserCreator = function() {
+    return isCreatorUser(window.currentSessionUser);
+};
+
+window.persistCaseDataUpdate = async function(updatedCase) {
+    if (!updatedCase || typeof updatedCase !== 'object') {
+        return { localSaved: false, cloudSynced: false, cloudTarget: 'none', error: 'Ungültige Falldaten.' };
+    }
+
+    const cId = updatedCase.case_id || updatedCase.id;
+    if (!cId || isSystemOrSolitaireCloudRow(cId)) {
+        return { localSaved: false, cloudSynced: false, cloudTarget: 'none', error: 'Ungültige case_id.' };
+    }
+
+    if (typeof BUILTIN_DEMO_CASE !== 'undefined' && cId === BUILTIN_DEMO_CASE.case_id) {
+        return {
+            localSaved: false,
+            cloudSynced: false,
+            cloudTarget: 'demo',
+            error: 'Der integrierte System-Demofall ist schreibgeschützt. Öffne einen eigenen oder Cloud-Fall.'
+        };
+    }
+
+    const nowIso = new Date().toISOString();
+    const cleanCase = JSON.parse(JSON.stringify(updatedCase));
+    cleanCase.case_id = cId;
+    cleanCase.updated_at = nowIso;
+
+    // 1. Laufenden Player-State synchron halten
+    if (activeCaseData && (activeCaseData.case_id === cId || activeCaseData.id === cId)) {
+        activeCaseData = JSON.parse(JSON.stringify(cleanCase));
+        window.activeCaseData = activeCaseData;
+    }
+
+    // 2. Sofort in RAM-Cache + localStorage schreiben (überlebt Schließen & Neuöffnen)
+    const customCases = getRawCustomCases();
+    const existingIdx = customCases.findIndex(c => (c.case_id || c.id) === cId);
+    if (existingIdx !== -1) {
+        customCases[existingIdx] = cleanCase;
+    } else {
+        customCases.push(cleanCase);
+    }
+    saveRawCustomCases(customCases);
+
+    // 3. In Supabase synchronisieren (public.cases für alle Nutzer / medical_cases privat)
+    const sb = getActiveSupabaseClient();
+    if (!sb || !sb.auth) {
+        return { localSaved: true, cloudSynced: false, cloudTarget: 'local', error: null };
+    }
+
+    try {
+        const { data: { session } } = await sb.auth.getSession();
+        const currentUser = session?.user;
+        if (!currentUser) {
+            return { localSaved: true, cloudSynced: false, cloudTarget: 'local', error: null };
+        }
+
+        const userIsCreator = isCreatorUser(currentUser);
+        const folder = (cleanCase.folder_name || cleanCase.metadata?.medical_field || 'Allgemein').trim();
+        const title = cleanCase.metadata?.title || cleanCase.title || cId;
+        const isPublicCloud = !!(window.cloudCaseIds instanceof Set && window.cloudCaseIds.has(cId));
+        const isPrivateCloud = !!(window.privateCloudCaseIds instanceof Set && window.privateCloudCaseIds.has(cId));
+
+        let cloudSynced = false;
+        let cloudTarget = 'local';
+        const syncErrors = [];
+
+        if (isPublicCloud && userIsCreator) {
+            const { error } = await sb.from('cases')
+                .update({
+                    title,
+                    medical_field: folder,
+                    content: cleanCase,
+                    updated_at: nowIso
+                })
+                .eq('case_id', cId);
+
+            if (error) {
+                syncErrors.push(`Public-Cloud: ${error.message}`);
+            } else {
+                cloudSynced = true;
+                cloudTarget = 'public';
+            }
+        }
+
+        if (isPrivateCloud) {
+            const { error } = await sb.from('medical_cases')
+                .update({
+                    title,
+                    medical_field: folder,
+                    folder_name: folder,
+                    case_data: cleanCase,
+                    updated_at: nowIso
+                })
+                .eq('user_id', currentUser.id)
+                .eq('case_id', cId);
+
+            if (error) {
+                syncErrors.push(`Privat-Cloud: ${error.message}`);
+            } else {
+                cloudSynced = true;
+                if (cloudTarget === 'local') cloudTarget = 'private';
+            }
+        }
+
+        return {
+            localSaved: true,
+            cloudSynced,
+            cloudTarget,
+            error: syncErrors.length > 0 ? syncErrors.join(' | ') : null
+        };
+    } catch (err) {
+        return {
+            localSaved: true,
+            cloudSynced: false,
+            cloudTarget: 'local',
+            error: err?.message || String(err)
+        };
+    }
+};
+
 // ==========================================================================
 // 07. FALL- & ORDNER-VERWALTUNG (CREATE, RENAME, DELETE, MOVE, STEP-ORDER)
 // ==========================================================================
