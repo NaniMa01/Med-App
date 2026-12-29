@@ -1,13 +1,11 @@
 /**
- * MedCheck - Klinik-Duell Module V3.0 (Multiplayer, Leitner-Sync & Round-Inspector)
- * Fixes & Features:
- *  - Deterministic State-Transition Calculation AFTER Atomic Cloud Merge (fixes Race Conditions)
- *  - Interactive Round-Inspector: Click any played round to review questions, answers & explanations
- *  - Clean Medical Explanation Parser (strips Masterprompt 'Zeichenvergleich' boilerplate)
- *  - Expanded Question Pool: Automatically integrates Case Master-Quizzes + Pharmacology Compass Sets
- *  - Direct Integration with Lern-Depot (1-Click Save) & SpacedRepetitionEngine (Leitner V2)
- *  - Speed-Telemetry (Ø Response Time & Reflex-Tiebreaker) + 3 Bot Difficulty Profiles
- *  - Full Keyboard Controls (1-4 / A-D & Space/Enter) + Safe Timer Auto-Stop on View Switch
+ * MedCheck – Klinik-Duell Module V4.0 (Quizduell Edition)
+ * Features:
+ *  - Authentischer Quizduell-Look: Kobaltblau-Sunburst-Arena, 3D-Glanz-Kacheln, interaktives Kategorie-Tortenrad
+ *  - 1:1 Quizduell-Screens: Lobby, Scoreboard (Avatar-Duell + 5 Runden), SVG-Kategorierad, Frage-Arena mit Bottom-Timer
+ *  - WebAudio Sound-Engine (klick, richtig, falsch, sieg) mit Mute-Toggle (Zero Dependencies)
+ *  - 100 % kompatibel mit Supabase (`duel_matches`), Leitner-SRS, Lern-Depot, XP-System & 3 Bot-Stufen
+ *  - Deterministischer State-Reconciler, interaktiver Runden-Inspektor & Tastatursteuerung (1-4 / A-D / Space)
  */
 
 (function () {
@@ -16,31 +14,59 @@
     const TOTAL_ROUNDS = 5;
     const QUESTIONS_PER_ROUND = 3;
     const QUESTION_TIME_LIMIT_SEC = 20;
+    const SOUND_STORAGE_KEY = 'medcheck_duel_sound_enabled';
 
     const BOT_PROFILES = {
         'pj@klinik-bot.ch': {
             email: 'pj@klinik-bot.ch',
-            name: '👶 PJ-Student (Training)',
+            name: 'PJ-Student',
+            role: 'Training',
+            avatar: '🧑‍🎓',
+            avatarBg: 'linear-gradient(145deg, #38bdf8, #0284c7)',
             accuracy: 0.60,
             minTime: 6.5,
             maxTime: 14.0
         },
         'dr.house@klinik-bot.ch': {
             email: 'dr.house@klinik-bot.ch',
-            name: '🩺 Dr. House (Oberarzt)',
+            name: 'Dr. House',
+            role: 'Oberarzt',
+            avatar: '🩺',
+            avatarBg: 'linear-gradient(145deg, #f59e0b, #d97706)',
             accuracy: 0.78,
             minTime: 3.5,
             maxTime: 8.5
         },
         'chefarzt@klinik-bot.ch': {
             email: 'chefarzt@klinik-bot.ch',
-            name: '🧠 IMPP-Endgegner (Chefarzt)',
+            name: 'Chefarzt',
+            role: 'IMPP-Endgegner',
+            avatar: '🧠',
+            avatarBg: 'linear-gradient(145deg, #a855f7, #7e22ce)',
             accuracy: 0.92,
             minTime: 2.2,
             maxTime: 5.2
         }
     };
     const DEFAULT_BOT_EMAIL = 'dr.house@klinik-bot.ch';
+
+    // Quizduell-Farbpalette für das Kategorierad & Kategorie-Ribbons
+    const QD_SLICE_PALETTE = [
+        { top: '#5d55d6', bottom: '#3f389c', ribbon: '#4840b5' }, // Quizduell Indigo-Violett
+        { top: '#00a392', bottom: '#006e62', ribbon: '#008274' }, // Quizduell Smaragd-Teal
+        { top: '#ee5ad8', bottom: '#b931a7', ribbon: '#c73cb5' }, // Quizduell Magenta-Pink
+        { top: '#fb923c', bottom: '#c2410c', ribbon: '#d95d16' }  // Fallback 4. Slice (Alt-Matches)
+    ];
+
+    const QD_AVATAR_POOL = [
+        { emoji: '👩‍⚕️', bg: 'linear-gradient(145deg, #fb7185, #e11d48)' },
+        { emoji: '👨‍⚕️', bg: 'linear-gradient(145deg, #60a5fa, #2563eb)' },
+        { emoji: '🧑‍🔬', bg: 'linear-gradient(145deg, #34d399, #059669)' },
+        { emoji: '🦸‍♀️', bg: 'linear-gradient(145deg, #c084fc, #7c3aed)' },
+        { emoji: '🦸‍♂️', bg: 'linear-gradient(145deg, #fbbf24, #d97706)' },
+        { emoji: '🦊', bg: 'linear-gradient(145deg, #fb923c, #ea580c)' },
+        { emoji: '🦉', bg: 'linear-gradient(145deg, #2dd4bf, #0d9488)' }
+    ];
 
     const BUILTIN_DUEL_QUESTIONS = [
         {
@@ -269,7 +295,7 @@
         activeMatch: null,
         viewMode: 'lobby', // 'lobby' | 'match_overview' | 'category_select' | 'playing_round'
         selectedBotEmail: DEFAULT_BOT_EMAIL,
-        inspectedRoundNum: null, // Geöffnete Runde im Runden-Inspektor
+        inspectedRoundNum: null,
         searchQueryEmail: '',
         statusMessage: null,
         activeRoundNum: 1,
@@ -282,8 +308,1276 @@
         remainingMs: QUESTION_TIME_LIMIT_SEC * 1000,
         realtimeChannel: null,
         pollIntervalId: null,
-        keyboardBound: false
+        keyboardBound: false,
+        soundEnabled: true,
+        audioCtx: null,
+        isSubmittingRound: false
     };
+
+    try {
+        const storedSound = localStorage.getItem(SOUND_STORAGE_KEY);
+        if (storedSound !== null) state.soundEnabled = storedSound === '1';
+    } catch (_e) {}
+
+    // ========================================================================
+    // 0. QUIZ-DUELL SOUND-SYNTHESIZER & STYLESHEET-INJECTION
+    // ========================================================================
+
+    function playDuelSound(kind) {
+        if (!state.soundEnabled) return;
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!state.audioCtx) state.audioCtx = new AudioCtx();
+            const ctx = state.audioCtx;
+            if (ctx.state === 'suspended') ctx.resume();
+
+            const now = ctx.currentTime;
+            const playTone = (freq, startOffset, duration, type = 'sine', gainPeak = 0.11) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, now + startOffset);
+                gain.gain.setValueAtTime(0.0001, now + startOffset);
+                gain.gain.exponentialRampToValueAtTime(gainPeak, now + startOffset + 0.015);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now + startOffset);
+                osc.stop(now + startOffset + duration + 0.02);
+            };
+
+            if (kind === 'correct') {
+                playTone(587.33, 0, 0.13, 'triangle', 0.12);     // D5
+                playTone(880.0, 0.08, 0.24, 'triangle', 0.13);   // A5
+            } else if (kind === 'wrong') {
+                playTone(230, 0, 0.16, 'sawtooth', 0.08);
+                playTone(175, 0.11, 0.24, 'sawtooth', 0.09);
+            } else if (kind === 'pick') {
+                playTone(523.25, 0, 0.09, 'sine', 0.09);         // C5
+                playTone(659.25, 0.06, 0.12, 'sine', 0.09);      // E5
+            } else if (kind === 'win') {
+                playTone(523.25, 0, 0.12, 'triangle', 0.12);
+                playTone(659.25, 0.1, 0.12, 'triangle', 0.12);
+                playTone(783.99, 0.2, 0.15, 'triangle', 0.13);
+                playTone(1046.5, 0.32, 0.32, 'triangle', 0.14);
+            }
+        } catch (_e) {}
+    }
+
+    function toggleSoundSetting() {
+        state.soundEnabled = !state.soundEnabled;
+        try {
+            localStorage.setItem(SOUND_STORAGE_KEY, state.soundEnabled ? '1' : '0');
+        } catch (_e) {}
+        if (state.soundEnabled) playDuelSound('pick');
+        render();
+    }
+
+    function injectQuizduellStyles() {
+        if (document.getElementById('mc-klinikduell-qd-v4-styles')) return;
+        const style = document.createElement('style');
+        style.id = 'mc-klinikduell-qd-v4-styles';
+        style.textContent = `
+            /* ==================================================================
+               KLINIK-DUELL V4.0 – AUTHENTISCHER QUIZ-DUELL LOOK (ISOLIERT)
+               ================================================================== */
+            #duel-view.qd-host-panel {
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+                backdrop-filter: none !important;
+                -webkit-backdrop-filter: none !important;
+            }
+
+            .qd-stage {
+                position: relative;
+                width: 100%;
+                max-width: 780px;
+                min-height: 620px;
+                margin: 0 auto;
+                border-radius: 22px;
+                overflow: hidden;
+                display: flex;
+                flex-direction: column;
+                color: #ffffff;
+                background: radial-gradient(circle at 50% 34%, #2ca3e0 0%, #1978bb 52%, #0e5890 100%);
+                border: 2px solid rgba(147, 217, 255, 0.32);
+                box-shadow:
+                    0 20px 50px rgba(4, 24, 48, 0.45),
+                    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+                font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                isolation: isolate;
+            }
+
+            /* Quizduell Sunburst-Strahlen im Hintergrund */
+            .qd-stage::before {
+                content: '';
+                position: absolute;
+                inset: -50%;
+                z-index: 0;
+                pointer-events: none;
+                background: repeating-conic-gradient(
+                    from 0deg at 50% 46%,
+                    rgba(255, 255, 255, 0.055) 0deg 10deg,
+                    transparent 10deg 20deg
+                );
+            }
+
+            .qd-stage > * {
+                position: relative;
+                z-index: 1;
+            }
+
+            /* --- TOP NAVBAR (WIE QUIZ-DUELL HEADER) --- */
+            .qd-navbar {
+                display: grid;
+                grid-template-columns: 46px 1fr auto;
+                align-items: center;
+                gap: 10px;
+                padding: 12px 16px;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(12, 74, 120, 0.24) 100%);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+                box-shadow: 0 2px 10px rgba(6, 36, 64, 0.18);
+            }
+
+            .qd-nav-brand {
+                text-align: center;
+                font-size: clamp(1.25rem, 2.5vw, 1.55rem);
+                font-weight: 900;
+                letter-spacing: -0.02em;
+                color: #ffffff;
+                text-shadow: 0 2px 4px rgba(5, 36, 66, 0.38);
+                user-select: none;
+                line-height: 1.1;
+            }
+
+            .qd-nav-btn {
+                width: 38px;
+                height: 36px;
+                border-radius: 10px;
+                border: 1.5px solid rgba(255, 255, 255, 0.28);
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(14, 96, 150, 0.45) 100%);
+                color: #ffffff;
+                font-size: 1rem;
+                font-weight: 800;
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                box-shadow: 0 3px 0 rgba(7, 45, 78, 0.42);
+                transition: transform 0.12s ease, background 0.15s ease;
+            }
+
+            .qd-nav-btn:hover {
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(20, 114, 175, 0.55) 100%);
+                transform: translateY(-1px);
+            }
+
+            .qd-nav-btn:active {
+                transform: translateY(2px);
+                box-shadow: 0 1px 0 rgba(7, 45, 78, 0.42);
+            }
+
+            .qd-nav-right-group {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                justify-content: flex-end;
+            }
+
+            .qd-body {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                padding: 18px 20px 22px 20px;
+                gap: 16px;
+            }
+
+            /* --- GLOSSY 3D BUTTONS (QUIZDUELL SIGNATURE) --- */
+            .qd-3d-btn {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                padding: 12px 22px;
+                border-radius: 12px;
+                border: 1.5px solid rgba(255, 255, 255, 0.35);
+                font-family: inherit;
+                font-size: 0.94rem;
+                font-weight: 900;
+                letter-spacing: 0.02em;
+                color: #ffffff;
+                text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.28);
+                cursor: pointer;
+                transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.12s ease;
+            }
+
+            .qd-3d-btn:hover:not(:disabled) {
+                filter: brightness(1.06);
+                transform: translateY(-1px);
+            }
+
+            .qd-3d-btn:active:not(:disabled) {
+                transform: translateY(3px);
+            }
+
+            .qd-3d-btn:disabled {
+                opacity: 0.55;
+                cursor: not-allowed;
+            }
+
+            .qd-3d-btn.is-blue {
+                background: linear-gradient(180deg, #32a8ec 0%, #1483cf 100%);
+                box-shadow: 0 4px 0 #0a5690, 0 8px 18px rgba(4, 34, 62, 0.35);
+            }
+
+            .qd-3d-btn.is-blue:active:not(:disabled) {
+                box-shadow: 0 1px 0 #0a5690;
+            }
+
+            .qd-3d-btn.is-green {
+                background: linear-gradient(180deg, #8ae031 0%, #61b916 100%);
+                box-shadow: 0 4px 0 #3f7e0a, 0 8px 18px rgba(20, 62, 6, 0.32);
+            }
+
+            .qd-3d-btn.is-green:active:not(:disabled) {
+                box-shadow: 0 1px 0 #3f7e0a;
+            }
+
+            .qd-3d-btn.is-glass {
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(12, 76, 124, 0.45) 100%);
+                box-shadow: 0 4px 0 rgba(7, 45, 78, 0.48);
+                font-size: 0.84rem;
+                padding: 10px 15px;
+            }
+
+            .qd-3d-btn.is-lg {
+                font-size: 1.04rem;
+                padding: 13px 30px;
+                text-transform: uppercase;
+            }
+
+            /* --- ALERT BOX --- */
+            .qd-alert {
+                padding: 10px 14px;
+                border-radius: 12px;
+                font-size: 0.82rem;
+                font-weight: 700;
+                line-height: 1.45;
+                background: rgba(185, 28, 28, 0.9);
+                border: 1.5px solid rgba(254, 202, 202, 0.55);
+                color: #ffffff;
+                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+            }
+
+            .qd-alert.info {
+                background: rgba(10, 62, 102, 0.78);
+                border-color: rgba(186, 230, 253, 0.45);
+            }
+
+            /* ==================================================================
+               SCREEN 0: LOBBY
+               ================================================================== */
+            .qd-lobby-account-strip {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px;
+                padding: 9px 14px;
+                border-radius: 12px;
+                background: rgba(7, 50, 84, 0.45);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                font-size: 0.78rem;
+            }
+
+            .qd-lobby-pill-meta {
+                display: inline-flex;
+                align-items: center;
+                gap: 6px;
+                font-weight: 700;
+                color: #e0f2fe;
+            }
+
+            .qd-lobby-card {
+                background: rgba(7, 48, 82, 0.42);
+                border: 1.5px solid rgba(255, 255, 255, 0.18);
+                border-radius: 16px;
+                padding: 15px 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+            }
+
+            .qd-section-title {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                font-size: 0.76rem;
+                font-weight: 900;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: #bae6fd;
+            }
+
+            .qd-challenge-form-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                align-items: stretch;
+            }
+
+            .qd-input-wrap {
+                flex: 1;
+                min-width: 210px;
+                position: relative;
+                display: flex;
+                align-items: center;
+            }
+
+            .qd-input-icon {
+                position: absolute;
+                left: 12px;
+                font-size: 0.92rem;
+                pointer-events: none;
+                z-index: 2;
+            }
+
+            .qd-input {
+                width: 100%;
+                padding: 10px 12px 10px 36px !important;
+                border-radius: 11px !important;
+                border: 2px solid rgba(255, 255, 255, 0.7) !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                font-size: 0.88rem !important;
+                font-weight: 600 !important;
+                font-family: inherit !important;
+                outline: none !important;
+                box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.08) !important;
+            }
+
+            .qd-input::placeholder {
+                color: #64748b !important;
+            }
+
+            .qd-input:focus {
+                border-color: #8ae031 !important;
+                box-shadow: 0 0 0 3px rgba(138, 224, 49, 0.35) !important;
+            }
+
+            .qd-bot-row {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 8px;
+                align-items: center;
+                padding-top: 10px;
+                border-top: 1px dashed rgba(255, 255, 255, 0.18);
+            }
+
+            .qd-select {
+                flex: 1;
+                min-width: 185px;
+                padding: 9px 12px !important;
+                border-radius: 10px !important;
+                border: 2px solid rgba(255, 255, 255, 0.65) !important;
+                background: #ffffff !important;
+                color: #0f172a !important;
+                font-size: 0.84rem !important;
+                font-weight: 700 !important;
+                font-family: inherit !important;
+                cursor: pointer;
+            }
+
+            .qd-recent-chips {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+
+            .qd-quick-chip {
+                padding: 5px 11px;
+                border-radius: 999px;
+                border: 1px solid rgba(255, 255, 255, 0.32);
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
+                font-size: 0.74rem;
+                font-weight: 700;
+                cursor: pointer;
+                transition: background 0.14s ease, transform 0.14s ease;
+            }
+
+            .qd-quick-chip:hover {
+                background: rgba(255, 255, 255, 0.28);
+                transform: translateY(-1px);
+            }
+
+            /* Match-Karten in der Lobby */
+            .qd-match-list {
+                display: flex;
+                flex-direction: column;
+                gap: 9px;
+            }
+
+            .qd-match-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 11px 14px;
+                border-radius: 14px;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(11, 70, 114, 0.52) 100%);
+                border: 1.5px solid rgba(255, 255, 255, 0.22);
+                cursor: pointer;
+                transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+                box-shadow: 0 4px 12px rgba(5, 31, 56, 0.2);
+            }
+
+            .qd-match-row:hover {
+                transform: translateY(-2px);
+                border-color: rgba(255, 255, 255, 0.55);
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(14, 84, 136, 0.6) 100%);
+            }
+
+            .qd-match-row.is-my-turn {
+                border-left: 5px solid #8ae031;
+            }
+
+            .qd-match-row-left {
+                display: flex;
+                align-items: center;
+                gap: 11px;
+                min-width: 0;
+                flex: 1;
+            }
+
+            .qd-mini-avatar {
+                width: 42px;
+                height: 42px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 1.35rem;
+                border: 2.5px solid rgba(255, 255, 255, 0.88);
+                box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
+                flex-shrink: 0;
+            }
+
+            .qd-match-info {
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 2px;
+            }
+
+            .qd-match-opp-name {
+                font-size: 0.94rem;
+                font-weight: 800;
+                color: #ffffff;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .qd-match-subline {
+                font-size: 0.74rem;
+                font-weight: 700;
+                color: #bae6fd;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                flex-wrap: wrap;
+            }
+
+            .qd-match-subline.is-turn {
+                color: #bef264;
+            }
+
+            .qd-match-row-right {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-shrink: 0;
+            }
+
+            .qd-score-chip {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 1.05rem;
+                font-weight: 900;
+                padding: 5px 11px;
+                border-radius: 10px;
+                background: rgba(5, 36, 64, 0.56);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                color: #ffffff;
+                white-space: nowrap;
+            }
+
+            .qd-status-pill {
+                font-size: 0.68rem;
+                font-weight: 900;
+                text-transform: uppercase;
+                letter-spacing: 0.04em;
+                padding: 4px 9px;
+                border-radius: 999px;
+                white-space: nowrap;
+            }
+
+            .qd-status-pill.play { background: #76ca23; color: #ffffff; box-shadow: 0 2px 0 #4a8c0e; }
+            .qd-status-pill.wait { background: rgba(15, 23, 42, 0.42); color: #cbd5e1; }
+            .qd-status-pill.won  { background: #76ca23; color: #ffffff; }
+            .qd-status-pill.lost { background: #e53935; color: #ffffff; }
+            .qd-status-pill.draw { background: #f59e0b; color: #ffffff; }
+
+            .qd-trash-btn {
+                width: 30px;
+                height: 30px;
+                border-radius: 8px;
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                background: rgba(7, 42, 72, 0.4);
+                color: rgba(255, 255, 255, 0.78);
+                cursor: pointer;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.82rem;
+                transition: background 0.14s ease, color 0.14s ease;
+            }
+
+            .qd-trash-btn:hover {
+                background: rgba(229, 57, 53, 0.85);
+                color: #ffffff;
+                border-color: rgba(254, 202, 202, 0.65);
+            }
+
+            .qd-empty-box {
+                text-align: center;
+                padding: 24px 16px;
+                border-radius: 12px;
+                border: 1.5px dashed rgba(255, 255, 255, 0.28);
+                background: rgba(6, 44, 76, 0.28);
+                color: #e0f2fe;
+                font-size: 0.85rem;
+                line-height: 1.5;
+            }
+
+            /* ==================================================================
+               SCREEN 3: MATCH OVERVIEW / SCOREBOARD (1:1 RECHTER SCREENSHOT)
+               ================================================================== */
+            .qd-hero-score {
+                display: grid;
+                grid-template-columns: 1fr auto 1fr;
+                align-items: center;
+                gap: 12px;
+                padding: 10px 6px 6px 6px;
+                text-align: center;
+            }
+
+            .qd-hero-player {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 6px;
+                min-width: 0;
+            }
+
+            .qd-avatar-lg {
+                width: 68px;
+                height: 68px;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 2.15rem;
+                border: 3px solid rgba(255, 255, 255, 0.92);
+                box-shadow: 0 8px 18px rgba(4, 30, 56, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+            }
+
+            .qd-hero-name {
+                font-size: 0.96rem;
+                font-weight: 800;
+                color: #ffffff;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+                max-width: 100%;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .qd-hero-time {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.7rem;
+                color: #bae6fd;
+                opacity: 0.9;
+            }
+
+            .qd-score-big {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                gap: 10px;
+                font-size: clamp(2.3rem, 5.5vw, 3.25rem);
+                font-weight: 900;
+                line-height: 1;
+                color: #ffffff;
+                text-shadow: 0 4px 10px rgba(4, 28, 52, 0.42);
+                font-variant-numeric: tabular-nums;
+            }
+
+            .qd-score-dash {
+                opacity: 0.85;
+                font-weight: 700;
+            }
+
+            .qd-result-banner {
+                text-align: center;
+                padding: 8px 14px;
+                border-radius: 12px;
+                font-size: 0.86rem;
+                font-weight: 800;
+                background: rgba(7, 46, 80, 0.5);
+                border: 1px solid rgba(255, 255, 255, 0.24);
+                color: #ffffff;
+            }
+
+            .qd-result-banner.is-won {
+                background: rgba(101, 185, 22, 0.32);
+                border-color: rgba(190, 242, 100, 0.65);
+                color: #ecfccb;
+            }
+
+            /* 5-Runden-Matrix */
+            .qd-rounds-board {
+                display: flex;
+                flex-direction: column;
+                border-top: 1px solid rgba(255, 255, 255, 0.16);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+                background: rgba(6, 44, 74, 0.24);
+                border-radius: 14px;
+                overflow: hidden;
+            }
+
+            .qd-round-row {
+                display: grid;
+                grid-template-columns: 1fr minmax(126px, 1.05fr) 1fr;
+                align-items: center;
+                gap: 10px;
+                padding: 12px 14px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+                transition: background 0.15s ease;
+            }
+
+            .qd-round-row:last-child {
+                border-bottom: none;
+            }
+
+            .qd-round-row.is-clickable {
+                cursor: pointer;
+            }
+
+            .qd-round-row.is-clickable:hover {
+                background: rgba(255, 255, 255, 0.09);
+            }
+
+            .qd-round-row.is-active-round {
+                background: rgba(255, 255, 255, 0.12);
+                box-shadow: inset 3px 0 0 #8ae031;
+            }
+
+            .qd-tiles-group {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+
+            .qd-tiles-group.is-left {
+                justify-content: flex-end;
+            }
+
+            .qd-tiles-group.is-right {
+                justify-content: flex-start;
+            }
+
+            /* 1:1 Quizduell rechteckige 3D-Glanz-Kacheln */
+            .qd-tile {
+                width: 40px;
+                height: 26px;
+                border-radius: 6px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                font-size: 0.78rem;
+                font-weight: 900;
+                position: relative;
+                box-sizing: border-box;
+                transition: transform 0.16s ease;
+            }
+
+            .qd-tile.is-empty {
+                background: rgba(5, 38, 66, 0.48);
+                border: 1px solid rgba(255, 255, 255, 0.18);
+                box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.28);
+            }
+
+            .qd-tile.is-hit {
+                background: linear-gradient(180deg, #91e539 0%, #68c118 100%);
+                border: 1px solid rgba(220, 252, 175, 0.75);
+                box-shadow: 0 3px 0 #42830a, inset 0 1px 0 rgba(255, 255, 255, 0.5);
+                color: #ffffff;
+            }
+
+            .qd-tile.is-miss {
+                background: linear-gradient(180deg, #f3534d 0%, #d42b26 100%);
+                border: 1px solid rgba(254, 202, 202, 0.65);
+                box-shadow: 0 3px 0 #8f1613, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+                color: #ffffff;
+            }
+
+            .qd-tile.is-masked {
+                background: linear-gradient(180deg, #fbbf24 0%, #d97706 100%);
+                border: 1px solid rgba(254, 243, 199, 0.75);
+                box-shadow: 0 3px 0 #92400e;
+                color: #ffffff;
+            }
+
+            .qd-tile.is-current {
+                background: rgba(255, 255, 255, 0.26);
+                border: 2px solid #ffffff;
+                box-shadow: 0 0 12px rgba(255, 255, 255, 0.45);
+            }
+
+            .qd-round-center {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                text-align: center;
+                gap: 2px;
+                min-width: 0;
+            }
+
+            .qd-round-num {
+                font-size: 0.7rem;
+                font-weight: 900;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #ffffff;
+            }
+
+            .qd-round-cat {
+                font-size: 0.74rem;
+                font-weight: 600;
+                color: #e0f2fe;
+                line-height: 1.2;
+                word-break: break-word;
+            }
+
+            .qd-round-inspect-tag {
+                font-size: 0.64rem;
+                color: #bae6fd;
+                opacity: 0.85;
+            }
+
+            /* Aufklappbarer Runden-Inspektor */
+            .qd-inspector-drawer {
+                background: rgba(6, 36, 62, 0.76);
+                padding: 14px 16px;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+                animation: qdFadeSlide 0.2s ease-out both;
+            }
+
+            .qd-inspector-card {
+                background: #f3f6f9;
+                color: #0f172a;
+                border-radius: 12px;
+                padding: 12px 14px;
+                box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .qd-inspector-q {
+                font-size: 0.86rem;
+                font-weight: 800;
+                color: #0f172a;
+                line-height: 1.4;
+            }
+
+            .qd-inspector-correct {
+                font-size: 0.8rem;
+                font-weight: 800;
+                color: #15803d;
+            }
+
+            .qd-inspector-compare {
+                display: flex;
+                flex-wrap: wrap;
+                gap: 10px;
+                font-size: 0.76rem;
+                color: #334155;
+            }
+
+            .qd-inspector-expl {
+                font-size: 0.78rem;
+                line-height: 1.48;
+                color: #475569;
+                padding-top: 6px;
+                border-top: 1px dashed #cbd5e1;
+            }
+
+            .qd-depot-mini-btn {
+                padding: 4px 9px;
+                border-radius: 8px;
+                border: 1px solid #cbd5e1;
+                background: #ffffff;
+                color: #0369a1;
+                font-size: 0.72rem;
+                font-weight: 800;
+                cursor: pointer;
+                flex-shrink: 0;
+            }
+
+            .qd-depot-mini-btn:hover:not(:disabled) {
+                background: #e0f2fe;
+                border-color: #0284c7;
+            }
+
+            .qd-depot-mini-btn:disabled {
+                opacity: 0.6;
+                cursor: default;
+            }
+
+            /* Untere Action-Bar im Match-Overview (NOCHMAL / SPIELEN) */
+            .qd-bottom-dock {
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-wrap: wrap;
+                gap: 10px;
+                margin-top: auto;
+                padding-top: 6px;
+            }
+
+            .qd-waiting-pill {
+                text-align: center;
+                padding: 11px 18px;
+                border-radius: 12px;
+                background: rgba(6, 42, 72, 0.55);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                font-size: 0.84rem;
+                line-height: 1.45;
+                color: #e0f2fe;
+            }
+
+            /* ==================================================================
+               SCREEN 2: KATEGORIE-TORTENRAD (1:1 MITTLERER SCREENSHOT)
+               ================================================================== */
+            .qd-wheel-screen {
+                flex: 1;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                gap: 10px;
+                padding: 10px 8px 16px 8px;
+            }
+
+            .qd-wheel-kicker {
+                font-size: 1.05rem;
+                font-weight: 700;
+                color: #e0f2fe;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+            }
+
+            .qd-wheel-opponent {
+                font-size: clamp(1.45rem, 3.5vw, 2rem);
+                font-weight: 900;
+                color: #ffffff;
+                margin: -4px 0 4px 0;
+                text-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+            }
+
+            .qd-wheel-subpill {
+                font-size: 0.74rem;
+                font-weight: 800;
+                letter-spacing: 0.05em;
+                text-transform: uppercase;
+                padding: 4px 12px;
+                border-radius: 999px;
+                background: rgba(5, 38, 66, 0.45);
+                border: 1px solid rgba(255, 255, 255, 0.22);
+                color: #bae6fd;
+                margin-bottom: 6px;
+            }
+
+            .qd-wheel-bezel {
+                width: min(360px, 84vw);
+                height: min(360px, 84vw);
+                border-radius: 50%;
+                padding: 12px;
+                background: radial-gradient(circle at 50% 50%, #093b63 0%, #0c4d7e 72%, #196da8 100%);
+                box-shadow:
+                    inset 0 8px 18px rgba(3, 22, 40, 0.65),
+                    0 2px 0 rgba(255, 255, 255, 0.24),
+                    0 14px 32px rgba(4, 24, 48, 0.35);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                animation: qdWheelPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+            }
+
+            .qd-wheel-svg {
+                width: 100%;
+                height: 100%;
+                overflow: visible;
+                filter: drop-shadow(0 8px 16px rgba(3, 22, 40, 0.45));
+            }
+
+            .qd-wheel-slice {
+                cursor: pointer;
+                transform-origin: 180px 180px;
+                transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
+            }
+
+            .qd-wheel-slice:hover,
+            .qd-wheel-slice:focus-visible {
+                transform: scale(1.035);
+                filter: brightness(1.1);
+                outline: none;
+            }
+
+            .qd-wheel-slice:active {
+                transform: scale(0.98);
+            }
+
+            .qd-wheel-label {
+                fill: #ffffff;
+                font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+                font-weight: 800;
+                font-size: 14.5px;
+                text-anchor: middle;
+                pointer-events: none;
+                filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.42));
+            }
+
+            /* ==================================================================
+               SCREEN 1: FRAGE-ARENA (1:1 LINKER SCREENSHOT)
+               ================================================================== */
+            .qd-arena-top {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 12px 18px 4px 18px;
+            }
+
+            .qd-arena-round-label {
+                font-size: 0.92rem;
+                font-weight: 800;
+                color: #ffffff;
+                text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+            }
+
+            /* Weiße Fragenkarte mit farbigem Kategorie-Ribbon oben mittig */
+            .qd-question-card {
+                position: relative;
+                background: linear-gradient(180deg, #f8fafc 0%, #eaeff4 100%);
+                color: #1e293b;
+                border-radius: 14px;
+                padding: 46px 24px 28px 24px;
+                min-height: 185px;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                text-align: center;
+                overflow: hidden;
+                box-shadow:
+                    0 6px 0 rgba(7, 46, 80, 0.34),
+                    0 12px 28px rgba(4, 24, 48, 0.25);
+            }
+
+            .qd-question-watermark {
+                position: absolute;
+                right: 12px;
+                bottom: 10px;
+                font-size: 2.3rem;
+                font-weight: 900;
+                letter-spacing: -0.03em;
+                color: rgba(15, 23, 42, 0.045);
+                transform: rotate(-8deg);
+                pointer-events: none;
+                user-select: none;
+            }
+
+            .qd-cat-ribbon {
+                position: absolute;
+                top: 0;
+                left: 50%;
+                transform: translateX(-50%);
+                padding: 6px 22px 7px 22px;
+                border-radius: 0 0 12px 12px;
+                font-size: 0.8rem;
+                font-weight: 800;
+                color: #ffffff;
+                letter-spacing: 0.01em;
+                box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
+                max-width: 86%;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            .qd-question-stem {
+                position: relative;
+                z-index: 2;
+                font-size: clamp(0.98rem, 2.1vw, 1.15rem);
+                font-weight: 700;
+                line-height: 1.5;
+                color: #1e293b;
+                max-width: 58ch;
+            }
+
+            /* 2x2 Anthrazit-Antwort-Kacheln */
+            .qd-answers-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 11px;
+            }
+
+            .qd-answer-btn {
+                position: relative;
+                min-height: 86px;
+                padding: 14px 16px 14px 34px;
+                border-radius: 11px;
+                border: 1.5px solid rgba(255, 255, 255, 0.12);
+                background: linear-gradient(180deg, #434950 0%, #31363b 100%);
+                color: #ffffff;
+                font-family: inherit;
+                font-size: 0.88rem;
+                font-weight: 700;
+                line-height: 1.38;
+                text-align: center;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                box-shadow: 0 4px 0 #1c2024, 0 8px 16px rgba(4, 24, 48, 0.28);
+                transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.12s ease, opacity 0.2s ease;
+                word-break: break-word;
+            }
+
+            .qd-answer-btn:hover:not(:disabled) {
+                background: linear-gradient(180deg, #525962 0%, #3b4148 100%);
+                transform: translateY(-2px);
+            }
+
+            .qd-answer-btn:active:not(:disabled) {
+                transform: translateY(2px);
+                box-shadow: 0 1px 0 #1c2024;
+            }
+
+            .qd-answer-btn:disabled {
+                cursor: default;
+            }
+
+            .qd-answer-key {
+                position: absolute;
+                top: 8px;
+                left: 10px;
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.68rem;
+                font-weight: 800;
+                color: rgba(255, 255, 255, 0.55);
+                background: rgba(0, 0, 0, 0.24);
+                padding: 1px 6px;
+                border-radius: 5px;
+            }
+
+            .qd-answer-btn.is-correct {
+                background: linear-gradient(180deg, #8de335 0%, #65be16 100%) !important;
+                border-color: #d9f99d !important;
+                box-shadow: 0 4px 0 #3f7e0a, 0 0 22px rgba(134, 224, 49, 0.45) !important;
+                color: #ffffff !important;
+                animation: qdPopHit 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            }
+
+            .qd-answer-btn.is-wrong {
+                background: linear-gradient(180deg, #f3534d 0%, #d42b26 100%) !important;
+                border-color: #fecaca !important;
+                box-shadow: 0 4px 0 #8f1613 !important;
+                color: #ffffff !important;
+                animation: qdShakeMiss 0.35s ease-out;
+            }
+
+            .qd-answer-btn.is-dimmed {
+                opacity: 0.52;
+            }
+
+            /* Dicker grüner Quizduell-Timerbalken unten */
+            .qd-timer-wrap {
+                margin-top: 4px;
+                display: flex;
+                align-items: center;
+                gap: 10px;
+            }
+
+            .qd-timer-track {
+                flex: 1;
+                height: 24px;
+                border-radius: 9px;
+                background: rgba(5, 34, 58, 0.62);
+                border: 2px solid rgba(255, 255, 255, 0.26);
+                box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.4);
+                overflow: hidden;
+                position: relative;
+            }
+
+            .qd-timer-fill {
+                height: 100%;
+                width: 100%;
+                border-radius: 6px;
+                background: linear-gradient(180deg, #95ea3d 0%, #65bd16 100%);
+                box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.45);
+                transition: background 0.2s ease;
+            }
+
+            .qd-timer-track.is-critical {
+                border-color: #fca5a5;
+                animation: qdTimerPulse 0.55s ease-in-out infinite alternate;
+            }
+
+            .qd-timer-seconds {
+                font-family: 'JetBrains Mono', monospace;
+                font-size: 0.88rem;
+                font-weight: 900;
+                min-width: 52px;
+                text-align: right;
+                color: #ffffff;
+                text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+            }
+
+            /* Sofort-Feedback-Karte unter dem Timer */
+            .qd-feedback-card {
+                background: #f8fafc;
+                color: #0f172a;
+                border-radius: 14px;
+                padding: 14px 16px;
+                box-shadow: 0 8px 22px rgba(4, 24, 48, 0.32);
+                animation: qdFadeSlide 0.22s ease-out both;
+            }
+
+            .qd-feedback-head {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                flex-wrap: wrap;
+                gap: 8px;
+                margin-bottom: 8px;
+            }
+
+            .qd-feedback-title {
+                font-size: 0.94rem;
+                font-weight: 900;
+            }
+
+            .qd-feedback-title.is-correct { color: #15803d; }
+            .qd-feedback-title.is-wrong   { color: #b91c1c; }
+
+            .qd-feedback-expl {
+                font-size: 0.84rem;
+                line-height: 1.55;
+                color: #334155;
+                margin-bottom: 12px;
+            }
+
+            /* Keyframes */
+            @keyframes qdFadeSlide {
+                from { opacity: 0; transform: translateY(8px); }
+                to   { opacity: 1; transform: translateY(0); }
+            }
+
+            @keyframes qdWheelPop {
+                from { opacity: 0; transform: scale(0.86) rotate(-14deg); }
+                to   { opacity: 1; transform: scale(1) rotate(0deg); }
+            }
+
+            @keyframes qdPopHit {
+                0%   { transform: scale(1); }
+                45%  { transform: scale(1.035); }
+                100% { transform: scale(1); }
+            }
+
+            @keyframes qdShakeMiss {
+                0%, 100% { transform: translateX(0); }
+                20% { transform: translateX(-6px); }
+                40% { transform: translateX(6px); }
+                60% { transform: translateX(-4px); }
+                80% { transform: translateX(4px); }
+            }
+
+            @keyframes qdTimerPulse {
+                from { box-shadow: inset 0 3px 6px rgba(0,0,0,0.4), 0 0 0 rgba(239,68,68,0.3); }
+                to   { box-shadow: inset 0 3px 6px rgba(0,0,0,0.4), 0 0 16px rgba(239,68,68,0.85); }
+            }
+
+            /* Responsive Mobile / Tablet */
+            @media screen and (max-width: 640px) {
+                .qd-stage {
+                    border-radius: 16px;
+                    min-height: 540px;
+                }
+                .qd-body {
+                    padding: 14px 12px 18px 12px;
+                    gap: 12px;
+                }
+                .qd-answers-grid {
+                    grid-template-columns: 1fr;
+                    gap: 9px;
+                }
+                .qd-answer-btn {
+                    min-height: 66px;
+                    padding: 12px 14px 12px 34px;
+                    font-size: 0.85rem;
+                    text-align: left;
+                    justify-content: flex-start;
+                }
+                .qd-tile {
+                    width: 28px;
+                    height: 22px;
+                    font-size: 0.7rem;
+                }
+                .qd-round-row {
+                    grid-template-columns: auto 1fr auto;
+                    gap: 8px;
+                    padding: 10px 10px;
+                }
+                .qd-avatar-lg {
+                    width: 56px;
+                    height: 56px;
+                    font-size: 1.75rem;
+                }
+                .qd-question-card {
+                    padding: 42px 16px 22px 16px;
+                    min-height: 150px;
+                }
+                .qd-match-row {
+                    flex-wrap: wrap;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+    }
 
     // ========================================================================
     // 1. INITIALISIERUNG, AUTH, KEYBOARD-SHORTCUTS & POLLING
@@ -334,14 +1628,17 @@
     }
 
     function ensureDomStructure() {
+        injectQuizduellStyles();
         let viewSection = document.getElementById('duel-view');
         if (!viewSection) {
             const mainEl = document.querySelector('.content-body > div') || document.querySelector('main') || document.body;
             viewSection = document.createElement('section');
             viewSection.id = 'duel-view';
-            viewSection.className = 'panel view-section hidden';
+            viewSection.className = 'panel view-section hidden qd-host-panel';
             viewSection.style.display = 'none';
             mainEl.appendChild(viewSection);
+        } else {
+            viewSection.classList.add('qd-host-panel');
         }
         return viewSection;
     }
@@ -429,10 +1726,6 @@
     // 2. ERWEITERTER FRAGEN-POOL (BUILT-IN + FÄLLE + PHARMAKOLOGIE-KOMPASS)
     // ========================================================================
 
-    /**
-     * Entfernt den technischen "Zeichenvergleich:"-Block aus Masterprompt-Erklärungen,
-     * damit im Duell sofort die medizinische Begründung lesbar ist.
-     */
     function cleanMedicalExplanation(rawExplanation) {
         if (!rawExplanation) return 'Klinische Kernfakten aus dem MedCheck-Fragenpool.';
         return String(rawExplanation)
@@ -469,10 +1762,8 @@
             });
         };
 
-        // 1. Integrierte Klinik-Duell-Fragen
         BUILTIN_DUEL_QUESTIONS.forEach(q => addQ(q.category, q));
 
-        // 2. Master-Quiz Fragen aus allen registrierten klinischen Fällen
         const registeredCases = typeof window.getRegisteredCases === 'function'
             ? window.getRegisteredCases({ ignoreSpecialtyFilter: true })
             : [];
@@ -485,7 +1776,6 @@
             }));
         });
 
-        // 3. Pharmakologie-Kompass-Szenarien automatisch als 4-Optionen-Fragen einbinden
         try {
             const pharmaSets = JSON.parse(localStorage.getItem('medcheck_pharma_sets') || '[]');
             if (Array.isArray(pharmaSets)) {
@@ -524,13 +1814,14 @@
         return str.length > 36 ? str.slice(0, 34) + '…' : str;
     }
 
+    // 3 Kategorien wie im klassischen Quizduell-Tortenrad (bestehende 4er-Matches bleiben voll kompatibel)
     function getRandomCategoryChoices(excludeCategories = []) {
         const bank = buildQuestionBankByCategory();
         let validCats = Object.keys(bank).filter(c => bank[c].length >= 3 && !excludeCategories.includes(c));
-        if (validCats.length < 4) {
+        if (validCats.length < 3) {
             validCats = Object.keys(bank);
         }
-        return shuffleArray(validCats).slice(0, 4);
+        return shuffleArray(validCats).slice(0, 3);
     }
 
     function pickThreeQuestionsForCategory(categoryName) {
@@ -661,12 +1952,6 @@
         };
     }
 
-    /**
-     * Deterministischer Reconciler: Berechnet Scores, Reaktionszeiten, aktuelle Runde,
-     * wer am Zug ist (`turn_email`) und den Match-Status direkt aus den Runden-Daten.
-     * Dadurch können sich Spieler 1 und Spieler 2 bei einem Cloud-Merge niemals gegenseitig
-     * den Rundenfortschritt überschreiben!
-     */
     function reconcileMatchProgress(match) {
         recalculateTotalScores(match);
 
@@ -684,7 +1969,6 @@
 
                 const chooserRole = getCategoryChooserRole(r);
                 if (!rData.chosen_category) {
-                    // Der Kategoriewähler dieser Runde ist am Zug
                     match.turn_email = chooserRole === 'p1' ? match.player1_email : match.player2_email;
                     if (!Array.isArray(rData.category_options) || rData.category_options.length === 0) {
                         const usedCats = Object.values(match.match_state.rounds)
@@ -693,7 +1977,6 @@
                         rData.category_options = getRandomCategoryChoices(usedCats);
                     }
                 } else if (!p1Done && !p2Done) {
-                    // Kategorie gewählt, aber der Wähler hat die 3 Fragen noch nicht abgeschlossen
                     match.turn_email = chooserRole === 'p1' ? match.player1_email : match.player2_email;
                 } else if (!p1Done) {
                     match.turn_email = match.player1_email;
@@ -704,7 +1987,6 @@
             }
         }
 
-        // Alle 5 Runden sind von beiden Spielern vollständig beantwortet!
         match.status = 'finished';
         match.current_round = TOTAL_ROUNDS;
         match.turn_email = '';
@@ -773,7 +2055,6 @@
             }
 
             try {
-                // A) Frischen Stand aus der DB holen, um Race-Conditions zu verhindern
                 const { data: latestRows } = await sb
                     .from('duel_matches')
                     .select('*')
@@ -802,10 +2083,8 @@
                     }
                 }
 
-                // WICHTIG: Nach dem Merge den Spielstatus deterministisch neu berechnen!
                 reconcileMatchProgress(matchObj);
 
-                // B) Explizites UPDATE
                 const { data: updatedRows, error: updateErr } = await sb
                     .from('duel_matches')
                     .update({
@@ -845,7 +2124,7 @@
         if (!matchId) return;
         const target = state.matches.find(m => m.id === matchId);
         const oppName = target
-            ? formatPlayerName(getMyRole(target) === 'p1' ? target.player2_email : target.player1_email)
+            ? formatPlayerDisplayName(getMyRole(target) === 'p1' ? target.player2_email : target.player1_email)
             : matchId;
 
         if (!window.confirm(`Möchtest du das Duell gegen „${oppName}“ wirklich aus deiner Liste entfernen?`)) {
@@ -978,6 +2257,7 @@
             updated_at: new Date().toISOString()
         };
 
+        playDuelSound('pick');
         await insertNewMatchToDb(newMatch);
         state.activeMatch = newMatch;
         state.searchQueryEmail = '';
@@ -997,6 +2277,7 @@
         if (!roundData) return;
 
         state.activeRoundNum = rNum;
+        playDuelSound('pick');
 
         if (!roundData.chosen_category || !Array.isArray(roundData.questions) || roundData.questions.length === 0) {
             if (!Array.isArray(roundData.category_options) || roundData.category_options.length === 0) {
@@ -1016,6 +2297,9 @@
         const match = state.activeMatch;
         if (!match) return;
 
+        playDuelSound('pick');
+        if (typeof window.triggerHaptic === 'function') window.triggerHaptic(8);
+
         const rNum = match.current_round;
         const roundData = match.match_state.rounds[rNum];
         roundData.chosen_category = chosenCat;
@@ -1030,13 +2314,14 @@
         state.activeQuestionIdx = 0;
         state.roundAnswers = [];
         state.questionLocked = false;
+        state.isSubmittingRound = false;
         state.viewMode = 'playing_round';
         render();
         startQuestionTimer();
     }
 
     // ========================================================================
-    // 5. DER 20-SEKUNDEN TOP-CENTER COUNTDOWN-BANNER (MIT VIEW-GUARD)
+    // 5. DER 20-SEKUNDEN QUIZ-DUELL BOTTOM-TIMER (60FPS + VIEW-GUARD)
     // ========================================================================
 
     function startQuestionTimer() {
@@ -1045,7 +2330,6 @@
         state.remainingMs = QUESTION_TIME_LIMIT_SEC * 1000;
 
         function tick(now) {
-            // Sicherheits-Guard: Falls der Spieler in einen anderen Tab gewechselt hat, Timer sofort stoppen!
             if (!isDuelViewVisible() || state.viewMode !== 'playing_round') {
                 stopQuestionTimer();
                 return;
@@ -1078,7 +2362,7 @@
     function updateTimerBannerDOM(remainingMs) {
         const fillEl = document.getElementById('duel-timer-bar-fill');
         const textEl = document.getElementById('duel-timer-seconds-text');
-        const bannerEl = document.getElementById('duel-timer-top-banner');
+        const trackEl = document.getElementById('qd-timer-track');
         if (!fillEl || !textEl) return;
 
         const pct = (remainingMs / (QUESTION_TIME_LIMIT_SEC * 1000)) * 100;
@@ -1087,16 +2371,22 @@
         fillEl.style.width = `${pct.toFixed(2)}%`;
         textEl.textContent = `${secFloat}s`;
 
-        if (remainingMs <= 3500) {
-            fillEl.style.background = 'linear-gradient(90deg, #ef4444, #dc2626)';
-            bannerEl?.classList.add('timer-critical');
-        } else if (remainingMs <= 7500) {
-            fillEl.style.background = 'linear-gradient(90deg, #f59e0b, #d97706)';
-            bannerEl?.classList.remove('timer-critical');
+        if (remainingMs <= 4000) {
+            fillEl.style.background = 'linear-gradient(180deg, #f87171 0%, #dc2626 100%)';
+            trackEl?.classList.add('is-critical');
+        } else if (remainingMs <= 8000) {
+            fillEl.style.background = 'linear-gradient(180deg, #fcd34d 0%, #f59e0b 100%)';
+            trackEl?.classList.remove('is-critical');
         } else {
-            fillEl.style.background = 'linear-gradient(90deg, #10b981, #38bdf8)';
-            bannerEl?.classList.remove('timer-critical');
+            fillEl.style.background = 'linear-gradient(180deg, #95ea3d 0%, #65bd16 100%)';
+            trackEl?.classList.remove('is-critical');
         }
+    }
+
+    function updateLiveProgressTilesDOM() {
+        const wrap = document.getElementById('qd-live-progress-tiles');
+        if (!wrap) return;
+        wrap.innerHTML = renderLiveArenaTilesHTML();
     }
 
     function handleAnswerSubmission(selectedIdx, isTimeout = false) {
@@ -1104,13 +2394,14 @@
         state.questionLocked = true;
         stopQuestionTimer();
 
-        if (typeof window.triggerHaptic === 'function') {
-            window.triggerHaptic(isTimeout ? [20, 40, 20] : 10);
-        }
-
         const currentQ = state.activeQuestions[state.activeQuestionIdx];
         const isCorrect = !isTimeout && selectedIdx === Number(currentQ.correct_index);
         const timeSpentSec = Number(((QUESTION_TIME_LIMIT_SEC * 1000 - state.remainingMs) / 1000).toFixed(1));
+
+        playDuelSound(isCorrect ? 'correct' : 'wrong');
+        if (typeof window.triggerHaptic === 'function') {
+            window.triggerHaptic(isCorrect ? 10 : [20, 40, 20]);
+        }
 
         state.roundAnswers.push({
             selectedIdx,
@@ -1119,7 +2410,8 @@
             timeSec: timeSpentSec
         });
 
-        // Leitner Spaced Repetition Telemetrie anbinden
+        updateLiveProgressTilesDOM();
+
         const conceptName = currentQ.target_disease || currentQ.category || 'Klinik-Duell';
         if (window.SpacedRepetitionEngine) {
             if (isCorrect && timeSpentSec <= 12 && typeof window.SpacedRepetitionEngine.logConceptSuccess === 'function') {
@@ -1129,39 +2421,44 @@
             }
         }
 
-        const optionBtns = document.querySelectorAll('.duel-opt-btn');
+        const optionBtns = document.querySelectorAll('.qd-answer-btn');
         optionBtns.forEach((btn, idx) => {
             btn.disabled = true;
             if (idx === Number(currentQ.correct_index)) {
-                btn.classList.add('duel-opt-correct');
+                btn.classList.add('is-correct');
             } else if (idx === selectedIdx && !isCorrect) {
-                btn.classList.add('duel-opt-wrong');
+                btn.classList.add('is-wrong');
+            } else {
+                btn.classList.add('is-dimmed');
             }
         });
 
         const fbBox = document.getElementById('duel-instant-feedback');
         if (fbBox) {
-            const statusHeader = isTimeout
-                ? `<div class="duel-fb-title timeout">⏰ Zeit abgelaufen (20.0s)!</div>`
+            const titleClass = isCorrect ? 'is-correct' : 'is-wrong';
+            const statusText = isTimeout
+                ? '⏰ Zeit abgelaufen (20.0s)'
                 : (isCorrect
-                    ? `<div class="duel-fb-title correct">✅ Richtig beantwortet (${timeSpentSec}s) – +1 Punkt!</div>`
-                    : `<div class="duel-fb-title wrong">❌ Leider falsch!</div>`);
+                    ? `✅ Richtig! +1 Punkt (${timeSpentSec}s)`
+                    : '❌ Leider falsch!');
 
             const isLastInRound = state.activeQuestionIdx >= QUESTIONS_PER_ROUND - 1;
             const nextBtnLabel = isLastInRound
-                ? '🏁 Runde speichern & übertragen (Leertaste) ➔'
-                : 'Nächste Frage (' + (state.activeQuestionIdx + 2) + '/3) (Leertaste) ➔';
+                ? '🏁 RUNDE ABSCHLIESSEN ➔'
+                : `WEITER (FRAGE ${state.activeQuestionIdx + 2}/3) ➔`;
 
             fbBox.style.display = 'block';
             fbBox.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-                    ${statusHeader}
-                    <button type="button" class="ghost-tool-btn" id="duel-save-depot-live-btn" style="font-size:0.73rem; padding:4px 10px;">
-                        📌 Ins Lern-Depot speichern
+                <div class="qd-feedback-head">
+                    <div class="qd-feedback-title ${titleClass}">${statusText}</div>
+                    <button type="button" class="qd-depot-mini-btn" id="duel-save-depot-live-btn">
+                        📌 Ins Lern-Depot
                     </button>
                 </div>
-                <div class="duel-fb-expl" style="line-height:1.55;">${escapeHtml(cleanMedicalExplanation(currentQ.explanation))}</div>
-                <button type="button" class="duel-next-q-btn" id="duel-next-q-btn" style="margin-top:12px;">${nextBtnLabel}</button>
+                <div class="qd-feedback-expl">${escapeHtml(cleanMedicalExplanation(currentQ.explanation))}</div>
+                <button type="button" class="qd-3d-btn is-blue" id="duel-next-q-btn" style="width:100%;">
+                    ${nextBtnLabel}
+                </button>
             `;
 
             document.getElementById('duel-save-depot-live-btn')?.addEventListener('click', (e) => {
@@ -1188,12 +2485,14 @@
         });
 
         if (btnEl) {
-            btnEl.textContent = '✓ Im Lern-Depot gespeichert!';
+            btnEl.textContent = '✓ Im Depot gespeichert';
             btnEl.disabled = true;
         }
     }
 
     async function advanceToNextQuestionOrFinishRound() {
+        if (state.isSubmittingRound) return;
+
         if (state.activeQuestionIdx < QUESTIONS_PER_ROUND - 1) {
             state.activeQuestionIdx += 1;
             state.questionLocked = false;
@@ -1202,46 +2501,50 @@
             return;
         }
 
+        state.isSubmittingRound = true;
         const nextBtn = document.getElementById('duel-next-q-btn');
         if (nextBtn) {
             nextBtn.disabled = true;
-            nextBtn.textContent = '☁️ Übertrage Spielstand an Gegner...';
+            nextBtn.textContent = '☁️ Übertrage Spielstand...';
         }
 
-        const match = state.activeMatch;
-        const myRole = getMyRole(match);
-        const rNum = state.activeRoundNum;
-        const roundData = match.match_state.rounds[rNum];
-        const prevStatus = match.status;
+        try {
+            const match = state.activeMatch;
+            const myRole = getMyRole(match);
+            const rNum = state.activeRoundNum;
+            const roundData = match.match_state.rounds[rNum];
+            const prevStatus = match.status;
 
-        if (myRole === 'p1') {
-            roundData.p1_answers = state.roundAnswers;
-        } else {
-            roundData.p2_answers = state.roundAnswers;
-        }
-
-        reconcileMatchProgress(match);
-
-        // Bot-Simulation, falls Gegner ein Bot ist
-        if (isBotEmail(match.player2_email) && match.status === 'active' && match.turn_email === match.player2_email) {
-            simulateBotTurn(match);
-            reconcileMatchProgress(match);
-        }
-
-        await updateExistingMatchInDb(match);
-
-        // XP gutschreiben, falls das Match durch diesen Zug beendet wurde
-        if (prevStatus !== 'finished' && state.activeMatch?.status === 'finished') {
-            if (typeof window.applyXpDelta === 'function') {
-                const myScore = myRole === 'p1' ? state.activeMatch.p1_score : state.activeMatch.p2_score;
-                const won = state.activeMatch.winner_email === state.myEmail;
-                window.applyXpDelta(won ? 300 : 120, won ? 'Duell-Sieg 🏆' : `Duell beendet (${myScore}/15)`);
+            if (myRole === 'p1') {
+                roundData.p1_answers = state.roundAnswers;
+            } else {
+                roundData.p2_answers = state.roundAnswers;
             }
-        }
 
-        state.inspectedRoundNum = rNum; // Direkt die gespielte Runde zur Nachbesprechung aufklappen
-        state.viewMode = 'match_overview';
-        render();
+            reconcileMatchProgress(match);
+
+            if (isBotEmail(match.player2_email) && match.status === 'active' && match.turn_email === match.player2_email) {
+                simulateBotTurn(match);
+                reconcileMatchProgress(match);
+            }
+
+            await updateExistingMatchInDb(match);
+
+            if (prevStatus !== 'finished' && state.activeMatch?.status === 'finished') {
+                const won = state.activeMatch.winner_email?.toLowerCase().trim() === state.myEmail.toLowerCase().trim();
+                if (won) playDuelSound('win');
+                if (typeof window.applyXpDelta === 'function') {
+                    const myScore = myRole === 'p1' ? state.activeMatch.p1_score : state.activeMatch.p2_score;
+                    window.applyXpDelta(won ? 300 : 120, won ? 'Duell-Sieg 🏆' : `Duell beendet (${myScore}/15)`);
+                }
+            }
+
+            state.inspectedRoundNum = rNum;
+            state.viewMode = 'match_overview';
+            render();
+        } finally {
+            state.isSubmittingRound = false;
+        }
     }
 
     function simulateBotTurn(match) {
@@ -1264,13 +2567,11 @@
             };
         });
 
-        // 1. Falls eine Kategorie in der aktuellen Runde schon gewählt ist, beantwortet der Bot die 3 Fragen
         if (roundData && roundData.chosen_category && !roundData.p2_answers) {
             roundData.p2_answers = generateBotAnswers(roundData.questions);
             reconcileMatchProgress(match);
         }
 
-        // 2. Falls der Bot danach in der nächsten Runde als Kategoriewähler dran ist, wählt und spielt er sofort
         rNum = match.current_round;
         roundData = match.match_state.rounds[rNum];
         if (match.status === 'active' && match.turn_email === match.player2_email && roundData && !roundData.chosen_category) {
@@ -1308,7 +2609,7 @@
     }
 
     // ========================================================================
-    // 6. UI-RENDERING (INKL. RUNDEN-INSPEKTOR & BEKANNTE GEGNER)
+    // 6. HELPER FÜR AVATARE, FARBEN & SVG-KATEGORIENRAD
     // ========================================================================
 
     function setStatusMessage(type, text) {
@@ -1321,7 +2622,8 @@
             .replace(/&/g, '&amp;')
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
     }
 
     function shuffleArray(arr) {
@@ -1333,11 +2635,36 @@
         return copy;
     }
 
-    function formatPlayerName(email) {
+    function hashString(str) {
+        let h = 0;
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+            h = ((h << 5) - h) + s.charCodeAt(i);
+            h |= 0;
+        }
+        return Math.abs(h);
+    }
+
+    function getCategoryRibbonColor(categoryName) {
+        const idx = hashString(categoryName) % QD_SLICE_PALETTE.length;
+        return QD_SLICE_PALETTE[idx].ribbon;
+    }
+
+    function getAvatarForEmail(email) {
+        const clean = String(email || '').toLowerCase().trim();
+        if (BOT_PROFILES[clean]) {
+            return { emoji: BOT_PROFILES[clean].avatar, bg: BOT_PROFILES[clean].avatarBg };
+        }
+        const entry = QD_AVATAR_POOL[hashString(clean) % QD_AVATAR_POOL.length];
+        return { emoji: entry.emoji, bg: entry.bg };
+    }
+
+    function formatPlayerDisplayName(email) {
         if (!email) return 'Unbekannt';
         const clean = email.toLowerCase().trim();
         if (BOT_PROFILES[clean]) return BOT_PROFILES[clean].name;
-        return email;
+        const prefix = clean.split('@')[0] || clean;
+        return prefix.length > 18 ? prefix.slice(0, 16) + '…' : prefix;
     }
 
     function getRecentHumanOpponents() {
@@ -1350,6 +2677,126 @@
         });
         return Array.from(set).slice(0, 5);
     }
+
+    function wrapTextForWheel(label, maxLineChars = 13, maxLines = 3) {
+        const words = String(label || '').trim().split(/\s+/).filter(Boolean);
+        if (words.length === 0) return ['Allgemein'];
+
+        const lines = [];
+        let current = '';
+
+        for (const word of words) {
+            if (!current) {
+                current = word;
+            } else if ((current.length + 1 + word.length) <= maxLineChars) {
+                current += ' ' + word;
+            } else {
+                lines.push(current);
+                current = word;
+                if (lines.length >= maxLines - 1) break;
+            }
+        }
+        if (current) lines.push(current);
+
+        // Falls Restwörter übrig sind, sauber kürzen
+        const consumedWords = lines.join(' ').split(/\s+/).length;
+        if (consumedWords < words.length && lines.length > 0) {
+            const last = lines[lines.length - 1];
+            lines[lines.length - 1] = last.length > maxLineChars - 1
+                ? last.slice(0, maxLineChars - 1) + '…'
+                : last + '…';
+        }
+
+        return lines.map(l => (l.length > maxLineChars + 2 ? l.slice(0, maxLineChars + 1) + '…' : l));
+    }
+
+    /**
+     * Erzeugt das authentische Quizduell SVG-Kategorierad (3 Tortenstücke wie im Screenshot,
+     * oder 4 Stücke für ältere Cloud-Matches mit 4 gespeicherten Optionen).
+     */
+    function buildCategoryPieWheelSvg(options) {
+        const cats = (Array.isArray(options) && options.length >= 2) ? options.slice(0, 4) : getRandomCategoryChoices();
+        const count = cats.length;
+        const cx = 180;
+        const cy = 180;
+        const r = 166;
+        // Startwinkel so gewählt, dass bei 3 Stücken links-oben Indigo, rechts-oben Teal, unten Magenta liegt (exakt wie Quizduell!)
+        const startOffsetDeg = count === 3 ? -210 : -135;
+        const stepDeg = 360 / count;
+
+        const degToRad = (deg) => (deg * Math.PI) / 180;
+
+        const defsHtml = cats.map((_, idx) => {
+            const pal = QD_SLICE_PALETTE[idx % QD_SLICE_PALETTE.length];
+            return `
+                <radialGradient id="qdSliceGrad${idx}" cx="45%" cy="35%" r="75%">
+                    <stop offset="0%" stop-color="${pal.top}" />
+                    <stop offset="100%" stop-color="${pal.bottom}" />
+                </radialGradient>
+            `;
+        }).join('');
+
+        const slicesHtml = cats.map((catName, idx) => {
+            const a0 = startOffsetDeg + idx * stepDeg;
+            const a1 = a0 + stepDeg;
+            const mid = a0 + stepDeg / 2;
+
+            const x1 = cx + r * Math.cos(degToRad(a0));
+            const y1 = cy + r * Math.sin(degToRad(a0));
+            const x2 = cx + r * Math.cos(degToRad(a1));
+            const y2 = cy + r * Math.sin(degToRad(a1));
+            const largeArc = stepDeg > 180 ? 1 : 0;
+
+            const pathD = `M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z`;
+
+            // Text-Position im Schwerpunkt des Tortenstücks
+            const labelRadius = count === 3 ? r * 0.56 : r * 0.59;
+            const lx = cx + labelRadius * Math.cos(degToRad(mid));
+            const ly = cy + labelRadius * Math.sin(degToRad(mid));
+
+            const lines = wrapTextForWheel(catName, count === 3 ? 14 : 11, 3);
+            const lineHeight = 18;
+            const startY = ly - ((lines.length - 1) * lineHeight) / 2;
+
+            const tspans = lines.map((line, lIdx) =>
+                `<tspan x="${lx.toFixed(1)}" y="${(startY + lIdx * lineHeight).toFixed(1)}">${escapeHtml(line)}</tspan>`
+            ).join('');
+
+            return `
+                <g class="qd-wheel-slice"
+                   role="button"
+                   tabindex="0"
+                   data-cat="${escapeHtml(catName)}"
+                   aria-label="Kategorie wählen: ${escapeHtml(catName)}">
+                    <path d="${pathD}"
+                          fill="url(#qdSliceGrad${idx})"
+                          stroke="rgba(255,255,255,0.22)"
+                          stroke-width="2" />
+                    <text class="qd-wheel-label">${tspans}</text>
+                </g>
+            `;
+        }).join('');
+
+        return `
+            <svg viewBox="0 0 360 360" class="qd-wheel-svg" role="group" aria-label="Kategorie-Auswahlrad">
+                <defs>
+                    ${defsHtml}
+                    <radialGradient id="qdWheelGloss" cx="50%" cy="22%" r="65%">
+                        <stop offset="0%" stop-color="rgba(255,255,255,0.24)" />
+                        <stop offset="65%" stop-color="rgba(255,255,255,0.02)" />
+                        <stop offset="100%" stop-color="rgba(0,0,0,0.12)" />
+                    </radialGradient>
+                </defs>
+                ${slicesHtml}
+                <circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#qdWheelGloss)" pointer-events="none" />
+                <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="rgba(255,255,255,0.34)" stroke-width="2.5" pointer-events="none" />
+            </svg>
+        `;
+    }
+
+    // ========================================================================
+    // 7. UI-RENDERING (QUIZDUELL SCREENS)
+    // ========================================================================
 
     function render() {
         const container = ensureDomStructure();
@@ -1368,164 +2815,201 @@
         }
     }
 
+    function renderNavbarHTML({ showBack = false, backId = '', showSync = true, syncId = 'qd-nav-sync-btn' } = {}) {
+        return `
+            <header class="qd-navbar">
+                <div>
+                    ${showBack ? `
+                        <button type="button" class="qd-nav-btn" id="${escapeHtml(backId)}" title="Zurück" aria-label="Zurück">
+                            ◀
+                        </button>
+                    ` : ''}
+                </div>
+                <div class="qd-nav-brand">Klinikduell</div>
+                <div class="qd-nav-right-group">
+                    <button type="button" class="qd-nav-btn" id="qd-sound-toggle-btn" title="${state.soundEnabled ? 'Ton ausschalten' : 'Ton einschalten'}" aria-label="Ton umschalten">
+                        ${state.soundEnabled ? '🔊' : '🔇'}
+                    </button>
+                    ${showSync ? `
+                        <button type="button" class="qd-nav-btn" id="${escapeHtml(syncId)}" title="Spielstände synchronisieren" aria-label="Synchronisieren">
+                            🔄
+                        </button>
+                    ` : ''}
+                </div>
+            </header>
+        `;
+    }
+
     function renderLobbyHTML() {
         const activeMatches = state.matches.filter(m => m.status === 'active');
+        const myTurnMatches = activeMatches.filter(m => m.turn_email.toLowerCase().trim() === state.myEmail.toLowerCase().trim());
+        const waitingMatches = activeMatches.filter(m => m.turn_email.toLowerCase().trim() !== state.myEmail.toLowerCase().trim());
         const finishedMatches = state.matches.filter(m => m.status === 'finished');
         const recentOpponents = getRecentHumanOpponents();
 
         return `
-            <div class="duel-wrapper">
-                <!-- HEADER -->
-                <div class="duel-header-card">
-                    <div>
-                        <div class="duel-title-row">
-                            <span class="duel-bolt-badge">⚡</span>
-                            <h2>MedCheck Klinik-Duell</h2>
-                            <span class="duel-mode-pill">5 Runden • Max. 15 Punkte • 20s Timer</span>
+            <div class="qd-stage">
+                ${renderNavbarHTML({ showBack: false, showSync: true, syncId: 'duel-refresh-btn' })}
+
+                <div class="qd-body">
+                    <div class="qd-lobby-account-strip">
+                        <span class="qd-lobby-pill-meta">
+                            ${state.isAuthenticated ? '🟢 Cloud aktiv:' : '🟠 Gastmodus:'}
+                            <strong>${escapeHtml(state.myEmail)}</strong>
+                        </span>
+                        <span class="qd-lobby-pill-meta">5 Runden · 15 Pkt. · 20s</span>
+                    </div>
+
+                    ${!state.isAuthenticated ? `
+                        <div class="qd-alert">
+                            ⚠️ Für Online-Duelle mit Freunden bitte unter <strong>„Einstellungen“</strong> anmelden (Bot-Training funktioniert auch ohne Login).
                         </div>
-                        <p class="duel-subtitle">
-                            Fordere Kommilitonen per E-Mail-Adresse heraus oder trainiere gegen unsere Klinik-Bots. Pro Runde wählt abwechselnd ein Spieler 1 aus 4 Fachkategorien (aus deinen Fällen & Pharma-Sets).
-                        </p>
-                    </div>
-                    <div class="duel-user-identity">
-                        <span>${state.isAuthenticated ? '🟢 Cloud-Account aktiv:' : '🟠 Gastmodus (Lokal):'}</span>
-                        <strong>${escapeHtml(state.myEmail)}</strong>
-                    </div>
-                </div>
+                    ` : ''}
 
-                ${!state.isAuthenticated ? `
-                    <div class="duel-alert error" style="margin-top:0;">
-                        ⚠️ <strong>Wichtiger Hinweis für Multiplayer:</strong> Du bist aktuell nicht in der Cloud eingeloggt. Damit dein Gegner deine Spielzüge sieht, melde dich bitte kurz unter <strong>„Einstellungen“</strong> mit deiner E-Mail an!
-                    </div>
-                ` : ''}
-
-                <!-- FREUNDE SUCHEN & BOT-TRAINING -->
-                <div class="duel-search-card">
-                    <div class="duel-section-label">🔍 Mit Freunden spielen oder Klinik-Bot herausfordern</div>
-                    <div class="duel-search-bar-row" style="flex-wrap:wrap; gap:8px;">
-                        <div class="duel-email-input-wrap" style="flex:1; min-width:240px;">
-                            <span class="duel-input-icon">✉️</span>
-                            <input type="email"
-                                   id="duel-friend-email-input"
-                                   class="duel-email-input"
-                                   placeholder="E-Mail-Adresse deines Freundes eingeben..."
-                                   value="${escapeHtml(state.searchQueryEmail)}"
-                                   autocomplete="email">
+                    <!-- NEUES SPIEL STARTEN -->
+                    <div class="qd-lobby-card">
+                        <div class="qd-section-title">
+                            <span>⚔️ Neues Spiel starten</span>
                         </div>
-                        <button type="button" id="duel-start-friend-btn" class="duel-btn duel-btn-primary">
-                            ⚔️ Freund herausfordern
-                        </button>
 
-                        <div style="display:flex; gap:6px; align-items:center;">
-                            <select id="duel-bot-select" class="mc-dialog-select" style="padding:9px 10px; border-radius:10px; font-size:0.8rem;">
-                                ${Object.values(BOT_PROFILES).map(b => `
-                                    <option value="${escapeHtml(b.email)}" ${state.selectedBotEmail === b.email ? 'selected' : ''}>${escapeHtml(b.name)}</option>
-                                `).join('')}
-                            </select>
-                            <button type="button" id="duel-start-bot-btn" class="duel-btn duel-btn-secondary">
-                                🤖 Bot-Duell starten
+                        <div class="qd-challenge-form-row">
+                            <div class="qd-input-wrap">
+                                <span class="qd-input-icon">✉️</span>
+                                <input type="email"
+                                       id="duel-friend-email-input"
+                                       class="qd-input"
+                                       placeholder="E-Mail-Adresse deines Freundes..."
+                                       value="${escapeHtml(state.searchQueryEmail)}"
+                                       autocomplete="email" />
+                            </div>
+                            <button type="button" id="duel-start-friend-btn" class="qd-3d-btn is-green">
+                                ⚔️ Herausfordern
                             </button>
                         </div>
+
+                        <div class="qd-bot-row">
+                            <select id="duel-bot-select" class="qd-select" aria-label="Klinik-Bot Schwierigkeit wählen">
+                                ${Object.values(BOT_PROFILES).map(b => `
+                                    <option value="${escapeHtml(b.email)}" ${state.selectedBotEmail === b.email ? 'selected' : ''}>
+                                        ${escapeHtml(b.avatar + ' ' + b.name + ' (' + b.role + ')')}
+                                    </option>
+                                `).join('')}
+                            </select>
+                            <button type="button" id="duel-start-bot-btn" class="qd-3d-btn is-blue">
+                                🤖 Bot-Duell
+                            </button>
+                        </div>
+
+                        ${recentOpponents.length > 0 ? `
+                            <div class="qd-recent-chips">
+                                <span style="font-size:0.72rem; font-weight:800; color:#bae6fd;">Letzte Gegner:</span>
+                                ${recentOpponents.map(mail => `
+                                    <button type="button" class="qd-quick-chip" data-opp-email="${escapeHtml(mail)}">
+                                        + ${escapeHtml(formatPlayerDisplayName(mail))}
+                                    </button>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+
+                        ${state.statusMessage ? `
+                            <div class="qd-alert ${state.statusMessage.type === 'error' ? '' : 'info'}">
+                                ${escapeHtml(state.statusMessage.text)}
+                            </div>
+                        ` : ''}
                     </div>
 
-                    ${recentOpponents.length > 0 ? `
-                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:10px; font-size:0.75rem;">
-                            <span style="color:var(--text-muted); font-weight:600;">⚡ Letzte Duell-Partner:</span>
-                            ${recentOpponents.map(mail => `
-                                <button type="button" class="ghost-tool-btn duel-quick-opp-chip" data-opp-email="${escapeHtml(mail)}" style="padding:3px 9px; font-size:0.73rem;">
-                                    ⚔️ ${escapeHtml(mail)}
-                                </button>
-                            `).join('')}
+                    <!-- DU BIST DRAN -->
+                    ${myTurnMatches.length > 0 ? `
+                        <div class="qd-lobby-card">
+                            <div class="qd-section-title">
+                                <span>🟢 Du bist dran (${myTurnMatches.length})</span>
+                            </div>
+                            <div class="qd-match-list">
+                                ${myTurnMatches.map(m => renderMatchRowHTML(m)).join('')}
+                            </div>
                         </div>
                     ` : ''}
 
-                    ${state.statusMessage ? `
-                        <div class="duel-alert ${state.statusMessage.type}">
-                            ${escapeHtml(state.statusMessage.text)}
+                    <!-- WARTE AUF GEGNER / LEERZUSTAND -->
+                    <div class="qd-lobby-card">
+                        <div class="qd-section-title">
+                            <span>⏳ ${myTurnMatches.length > 0 ? `Warte auf Gegner (${waitingMatches.length})` : `Aktive Spiele (${activeMatches.length})`}</span>
+                        </div>
+                        ${(myTurnMatches.length > 0 ? waitingMatches : activeMatches).length === 0 ? `
+                            <div class="qd-empty-box">
+                                ${myTurnMatches.length > 0
+                                    ? 'Alle offenen Züge liegen aktuell bei dir!'
+                                    : 'Noch kein laufendes Klinikduell. Fordere oben einen Freund per E-Mail heraus oder starte sofort ein Bot-Duell!'}
+                            </div>
+                        ` : `
+                            <div class="qd-match-list">
+                                ${(myTurnMatches.length > 0 ? waitingMatches : activeMatches).map(m => renderMatchRowHTML(m)).join('')}
+                            </div>
+                        `}
+                    </div>
+
+                    <!-- BEENDETE SPIELE -->
+                    ${finishedMatches.length > 0 ? `
+                        <div class="qd-lobby-card">
+                            <div class="qd-section-title">
+                                <span>🏆 Beendete Spiele (${finishedMatches.length})</span>
+                            </div>
+                            <div class="qd-match-list">
+                                ${finishedMatches.slice(0, 8).map(m => renderMatchRowHTML(m)).join('')}
+                            </div>
                         </div>
                     ` : ''}
                 </div>
-
-                <!-- LAUFENDE DUELLE -->
-                <div class="duel-matches-section">
-                    <div class="duel-section-header">
-                        <h3>🔥 Laufende Duelle (${activeMatches.length})</h3>
-                        <button type="button" class="duel-btn duel-btn-sm" id="duel-refresh-btn">🔄 Jetzt synchronisieren</button>
-                    </div>
-                    ${activeMatches.length === 0 ? `
-                        <div class="duel-empty-box">
-                            Noch kein aktives Duell. Gib oben die E-Mail-Adresse eines Freundes ein oder starte eine Runde gegen einen Klinik-Bot!
-                        </div>
-                    ` : `
-                        <div class="duel-matches-grid">
-                            ${activeMatches.map(m => renderMatchCardHTML(m)).join('')}
-                        </div>
-                    `}
-                </div>
-
-                <!-- BEENDETE DUELLE -->
-                ${finishedMatches.length > 0 ? `
-                    <div class="duel-matches-section">
-                        <div class="duel-section-header">
-                            <h3>🏆 Abgeschlossene Duelle (${finishedMatches.length})</h3>
-                        </div>
-                        <div class="duel-matches-grid">
-                            ${finishedMatches.slice(0, 8).map(m => renderMatchCardHTML(m)).join('')}
-                        </div>
-                    </div>
-                ` : ''}
             </div>
         `;
     }
 
-    function renderMatchCardHTML(match) {
+    function renderMatchRowHTML(match) {
         const myRole = getMyRole(match);
         const myScore = myRole === 'p1' ? match.p1_score : match.p2_score;
         const oppScore = myRole === 'p1' ? match.p2_score : match.p1_score;
         const oppEmail = myRole === 'p1' ? match.player2_email : match.player1_email;
+        const oppAvatar = getAvatarForEmail(oppEmail);
         const isMyTurn = match.status === 'active' && match.turn_email.toLowerCase().trim() === state.myEmail.toLowerCase().trim();
 
-        let statusBadge = '';
+        let pillHtml = '';
+        let sublineText = '';
         if (match.status === 'finished') {
             if (match.winner_email === 'draw') {
-                statusBadge = `<span class="duel-turn-pill draw">🤝 Unentschieden</span>`;
+                pillHtml = `<span class="qd-status-pill draw">Remis</span>`;
+                sublineText = 'Endstand · 5 Runden';
             } else if (match.winner_email?.toLowerCase().trim() === state.myEmail.toLowerCase().trim()) {
-                statusBadge = `<span class="duel-turn-pill won">🏆 Gewonnen!</span>`;
+                pillHtml = `<span class="qd-status-pill won">Sieg</span>`;
+                sublineText = 'Gewonnen · 5 Runden';
             } else {
-                statusBadge = `<span class="duel-turn-pill lost">Knapp unterlegen</span>`;
+                pillHtml = `<span class="qd-status-pill lost">Verloren</span>`;
+                sublineText = 'Beendet · 5 Runden';
             }
+        } else if (isMyTurn) {
+            pillHtml = `<span class="qd-status-pill play">▶ Spielen</span>`;
+            sublineText = `Runde ${match.current_round} von 5 · Dein Zug!`;
         } else {
-            statusBadge = isMyTurn
-                ? `<span class="duel-turn-pill my-turn">🟢 Du bist dran (Runde ${match.current_round}/5)</span>`
-                : `<span class="duel-turn-pill waiting">⏳ Warte auf Gegner (Runde ${match.current_round}/5)</span>`;
+            pillHtml = `<span class="qd-status-pill wait">Wartet</span>`;
+            sublineText = `Runde ${match.current_round} von 5 · Gegner spielt`;
         }
 
         return `
-            <div class="duel-match-card ${isMyTurn ? 'my-turn-card' : ''}" data-match-id="${escapeHtml(match.id)}" style="position:relative;">
-                <div class="duel-card-top">
-                    <div class="duel-opponent-info">
-                        <span class="duel-vs-tag">VS</span>
-                        <strong>${escapeHtml(formatPlayerName(oppEmail))}</strong>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:6px;">
-                        ${statusBadge}
-                        <button type="button"
-                                class="folder-action-btn delete-folder-btn duel-delete-match-btn"
-                                data-delete-match-id="${escapeHtml(match.id)}"
-                                title="Duell entfernen">🗑️</button>
+            <div class="qd-match-row ${isMyTurn ? 'is-my-turn' : ''}" data-match-id="${escapeHtml(match.id)}">
+                <div class="qd-match-row-left">
+                    <div class="qd-mini-avatar" style="background:${oppAvatar.bg};">${oppAvatar.emoji}</div>
+                    <div class="qd-match-info">
+                        <div class="qd-match-opp-name">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
+                        <div class="qd-match-subline ${isMyTurn ? 'is-turn' : ''}">${escapeHtml(sublineText)}</div>
                     </div>
                 </div>
-                <div class="duel-card-score-row">
-                    <div class="duel-score-box">
-                        <span>Du</span>
-                        <strong>${myScore}</strong>
-                    </div>
-                    <div class="duel-score-divider">:</div>
-                    <div class="duel-score-box">
-                        <span>Gegner</span>
-                        <strong>${oppScore}</strong>
-                    </div>
-                    <div class="duel-max-pts-hint">Max. 15 Pkt.</div>
+                <div class="qd-match-row-right">
+                    <div class="qd-score-chip">${myScore} - ${oppScore}</div>
+                    ${pillHtml}
+                    <button type="button"
+                            class="qd-trash-btn duel-delete-match-btn"
+                            data-delete-match-id="${escapeHtml(match.id)}"
+                            title="Duell entfernen"
+                            aria-label="Duell entfernen">🗑️</button>
                 </div>
             </div>
         `;
@@ -1539,6 +3023,8 @@
         const myScore = myRole === 'p1' ? m.p1_score : m.p2_score;
         const oppScore = myRole === 'p1' ? m.p2_score : m.p1_score;
         const oppEmail = myRole === 'p1' ? m.player2_email : m.player1_email;
+        const myAvatar = getAvatarForEmail(state.myEmail);
+        const oppAvatar = getAvatarForEmail(oppEmail);
         const isMyTurn = m.status === 'active' && m.turn_email.toLowerCase().trim() === state.myEmail.toLowerCase().trim();
 
         const myTotalTime = myRole === 'p1' ? (m.match_state.p1_total_time_sec || 0) : (m.match_state.p2_total_time_sec || 0);
@@ -1552,127 +3038,114 @@
             const bothPlayed = Array.isArray(myAns) && Array.isArray(oppAns);
             const iPlayedThisRound = Array.isArray(myAns) && myAns.length > 0;
             const isInspected = state.inspectedRoundNum === r;
+            const isCurrent = (r === m.current_round && m.status === 'active');
 
             rowsHtml += `
-                <div class="duel-round-row ${r === m.current_round && m.status === 'active' ? 'active-round-row' : ''}"
+                <div class="qd-round-row ${isCurrent ? 'is-active-round' : ''} ${iPlayedThisRound ? 'is-clickable' : ''}"
                      data-inspect-round="${iPlayedThisRound ? r : ''}"
-                     style="${iPlayedThisRound ? 'cursor:pointer;' : ''}"
-                     title="${iPlayedThisRound ? 'Klicken, um die 3 Fragen & Erklärungen dieser Runde einzusehen' : ''}">
-                    <div class="duel-dots-col">
-                        ${renderThreeAnswerDots(myAns, false)}
+                     title="${iPlayedThisRound ? 'Klicken für Fragen, Antworten & Erklärungen' : ''}">
+                    <div class="qd-tiles-group is-left">
+                        ${renderThreeAnswerTiles(myAns, false)}
                     </div>
-                    <div class="duel-round-center-info">
-                        <span class="duel-round-badge">
-                            Runde ${r} / 5 ${iPlayedThisRound ? (isInspected ? '▲ Details' : '▼ Details') : ''}
+                    <div class="qd-round-center">
+                        <span class="qd-round-num">RUNDE ${r}</span>
+                        <span class="qd-round-cat">
+                            ${rData.chosen_category ? escapeHtml(rData.chosen_category) : 'Offen'}
                         </span>
-                        <strong class="duel-round-cat-title">
-                            ${rData.chosen_category ? escapeHtml(rData.chosen_category) : 'Kategorie noch offen'}
-                        </strong>
+                        ${iPlayedThisRound ? `<span class="qd-round-inspect-tag">${isInspected ? '▴ Ausblenden' : '▾ Nachbesprechung'}</span>` : ''}
                     </div>
-                    <div class="duel-dots-col">
-                        ${renderThreeAnswerDots(oppAns, !bothPlayed && Array.isArray(oppAns))}
+                    <div class="qd-tiles-group is-right">
+                        ${renderThreeAnswerTiles(oppAns, !bothPlayed && Array.isArray(oppAns))}
                     </div>
                 </div>
                 ${isInspected && iPlayedThisRound ? renderRoundInspectorHTML(r, rData, myAns, oppAns, bothPlayed) : ''}
             `;
         }
 
-        // Bei Punktgleichstand am Ende den Reflex-Sieger (schnellere Gesamtzeit) anzeigen
-        let drawTiebreakerHint = '';
-        if (m.status === 'finished' && m.winner_email === 'draw' && myTotalTime > 0 && oppTotalTime > 0) {
-            const fasterMe = myTotalTime < oppTotalTime;
-            drawTiebreakerHint = `
-                <div style="font-size:0.8rem; color:var(--accent-cyan, #38bdf8); margin-top:4px;">
-                    ⚡ <strong>Klinischer Reflex-Tiebreaker:</strong> ${fasterMe ? 'Du warst' : 'Dein Gegner war'} insgesamt schneller (${myTotalTime.toFixed(1)}s vs. ${oppTotalTime.toFixed(1)}s)!
-                </div>
-            `;
+        let finishedBannerHtml = '';
+        if (m.status === 'finished') {
+            const won = m.winner_email?.toLowerCase().trim() === state.myEmail.toLowerCase().trim();
+            const isDraw = m.winner_email === 'draw';
+            let tieText = '';
+            if (isDraw && myTotalTime > 0 && oppTotalTime > 0) {
+                tieText = ` · ⚡ Reflex-Tiebreaker: ${myTotalTime < oppTotalTime ? 'Du warst schneller!' : 'Gegner war schneller'} (${myTotalTime.toFixed(1)}s vs. ${oppTotalTime.toFixed(1)}s)`;
+            }
+            const headline = isDraw
+                ? `🤝 Unentschieden!${tieText}`
+                : (won ? '🏆 Sieg! Stark gespielt!' : '⚔️ Knapp unterlegen – Revanche gefällig?');
+            finishedBannerHtml = `<div class="qd-result-banner ${won ? 'is-won' : ''}">${escapeHtml(headline)}</div>`;
         }
 
         return `
-            <div class="duel-wrapper">
-                <div class="duel-nav-top">
-                    <button type="button" class="duel-btn duel-btn-secondary" id="duel-back-lobby-btn">← Zurück zur Duell-Lobby</button>
-                    <button type="button" class="duel-btn duel-btn-sm" id="duel-sync-match-btn">🔄 Spielstand live abrufen</button>
-                </div>
+            <div class="qd-stage">
+                ${renderNavbarHTML({ showBack: true, backId: 'duel-back-lobby-btn', showSync: true, syncId: 'duel-sync-match-btn' })}
 
-                ${state.statusMessage ? `
-                    <div class="duel-alert ${state.statusMessage.type}">
-                        ${escapeHtml(state.statusMessage.text)}
-                    </div>
-                ` : ''}
+                <div class="qd-body">
+                    ${state.statusMessage ? `
+                        <div class="qd-alert ${state.statusMessage.type === 'error' ? '' : 'info'}">
+                            ${escapeHtml(state.statusMessage.text)}
+                        </div>
+                    ` : ''}
 
-                <!-- GROSSES SCOREBOARD -->
-                <div class="duel-scoreboard-hero">
-                    <div class="duel-player-col">
-                        <div class="duel-avatar-circle me">🩺</div>
-                        <div class="duel-player-name">Du</div>
-                        <div class="duel-player-email">${escapeHtml(state.myEmail)}</div>
-                        ${myTotalTime > 0 ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:3px;">⏱️ Gesamt: ${myTotalTime.toFixed(1)}s</div>` : ''}
-                    </div>
+                    <!-- HERO SCOREBOARD (EXAKT WIE QUIZ-DUELL RECHTS) -->
+                    <div class="qd-hero-score">
+                        <div class="qd-hero-player">
+                            <div class="qd-avatar-lg" style="background:${myAvatar.bg};">${myAvatar.emoji}</div>
+                            <div class="qd-hero-name" title="${escapeHtml(state.myEmail)}">${escapeHtml(formatPlayerDisplayName(state.myEmail))}</div>
+                            ${myTotalTime > 0 ? `<div class="qd-hero-time">⏱ ${myTotalTime.toFixed(1)}s</div>` : ''}
+                        </div>
 
-                    <div class="duel-center-score">
-                        <div class="duel-big-numbers">
+                        <div class="qd-score-big" aria-label="Spielstand ${myScore} zu ${oppScore}">
                             <span>${myScore}</span>
-                            <span class="duel-colon">:</span>
+                            <span class="qd-score-dash">-</span>
                             <span>${oppScore}</span>
                         </div>
-                        <div class="duel-score-sub">Maximal 15 Punkte (5 Runden)</div>
-                        ${drawTiebreakerHint}
+
+                        <div class="qd-hero-player">
+                            <div class="qd-avatar-lg" style="background:${oppAvatar.bg};">${oppAvatar.emoji}</div>
+                            <div class="qd-hero-name" title="${escapeHtml(oppEmail)}">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
+                            ${oppTotalTime > 0 && m.status === 'finished' ? `<div class="qd-hero-time">⏱ ${oppTotalTime.toFixed(1)}s</div>` : ''}
+                        </div>
                     </div>
 
-                    <div class="duel-player-col">
-                        <div class="duel-avatar-circle opp">⚔️</div>
-                        <div class="duel-player-name">Gegner</div>
-                        <div class="duel-player-email">${escapeHtml(formatPlayerName(oppEmail))}</div>
-                        ${oppTotalTime > 0 && m.status === 'finished' ? `<div style="font-size:0.72rem; color:var(--text-muted); margin-top:3px;">⏱️ Gesamt: ${oppTotalTime.toFixed(1)}s</div>` : ''}
+                    ${finishedBannerHtml}
+
+                    <!-- 5-RUNDEN-MATRIX -->
+                    <div class="qd-rounds-board">
+                        ${rowsHtml}
                     </div>
-                </div>
 
-                <!-- AKTION-CTA -->
-                <div class="duel-action-banner">
-                    ${m.status === 'finished' ? `
-                        <div class="duel-finished-headline">
-                            ${m.winner_email === 'draw'
-                                ? '🤝 Unentschieden! Ein starkes Duell auf Augenhöhe.'
-                                : (m.winner_email?.toLowerCase().trim() === state.myEmail.toLowerCase().trim()
-                                    ? '🏆 Sieg! Du hast dieses Klinik-Duell gewonnen!'
-                                    : '⚔️ Duell beendet – fordere deinen Gegner direkt zur Revanche heraus!')}
-                        </div>
-                        <button type="button" class="duel-btn duel-btn-primary" id="duel-rematch-btn">
-                            🔄 Sofort Revanche starten
-                        </button>
-                    ` : (isMyTurn ? `
-                        <button type="button" class="duel-btn duel-btn-primary duel-btn-large" id="duel-play-round-btn">
-                            ▶️ Jetzt Runde ${m.current_round} spielen!
-                        </button>
-                    ` : `
-                        <div class="duel-waiting-notice">
-                            ⏳ <strong>${escapeHtml(formatPlayerName(oppEmail))}</strong> ist gerade am Zug (Runde ${m.current_round}).<br>
-                            <small style="color:#94a3b8;">Klicke unten auf bereits gespielte Runden, um die Fragen & Erklärungen zu wiederholen.</small>
-                        </div>
-                    `)}
-                </div>
-
-                <!-- 5 RUNDEN ÜBERSICHT (KLICKBAR FÜR FRAGEN-REVIEW) -->
-                <div class="duel-rounds-list">
-                    ${rowsHtml}
+                    <!-- BOTTOM DOCK (NOCHMAL / SPIELEN) -->
+                    <div class="qd-bottom-dock">
+                        ${m.status === 'finished' ? `
+                            <button type="button" class="qd-3d-btn is-blue is-lg" id="duel-rematch-btn">
+                                NOCHMAL
+                            </button>
+                            <button type="button" class="qd-3d-btn is-glass" id="duel-overview-lobby-btn">
+                                + Gegner
+                            </button>
+                        ` : (isMyTurn ? `
+                            <button type="button" class="qd-3d-btn is-green is-lg" id="duel-play-round-btn">
+                                ▶ SPIELEN (RUNDE ${m.current_round})
+                            </button>
+                        ` : `
+                            <div class="qd-waiting-pill">
+                                ⏳ <strong>${escapeHtml(formatPlayerDisplayName(oppEmail))}</strong> ist gerade in Runde ${m.current_round} am Zug.<br>
+                                <span style="font-size:0.74rem; opacity:0.85;">Tippe auf eine deiner gespielten Runden für die Nachbesprechung.</span>
+                            </div>
+                        `)}
+                    </div>
                 </div>
             </div>
         `;
     }
 
-    /**
-     * Rendert die aufklappbare Nachbesprechung für eine abgeschlossene Runde
-     */
     function renderRoundInspectorHTML(roundNum, rData, myAns, oppAns, bothPlayed) {
         const questions = rData.questions || [];
         if (questions.length === 0) return '';
 
         return `
-            <div class="duel-round-inspector" style="padding:14px 16px; margin:-4px 0 8px 0; border-radius:12px; background:var(--surface-secondary, rgba(15,23,42,0.55)); border:1px solid var(--card-border); display:flex; flex-direction:column; gap:12px;">
-                <div style="font-size:0.76rem; font-weight:800; color:var(--accent-cyan, #38bdf8); text-transform:uppercase; letter-spacing:0.05em;">
-                    🔍 Runden-Nachbesprechung · Runde ${roundNum}: ${escapeHtml(rData.chosen_category || '')}
-                </div>
+            <div class="qd-inspector-drawer">
                 ${questions.map((q, qIdx) => {
                     const myA = myAns?.[qIdx];
                     const oppA = oppAns?.[qIdx];
@@ -1680,32 +3153,25 @@
                     const myChoiceText = (myA && myA.selectedIdx >= 0) ? q.options?.[myA.selectedIdx] : '⏰ Zeit abgelaufen';
                     const oppChoiceText = bothPlayed
                         ? ((oppA && oppA.selectedIdx >= 0) ? q.options?.[oppA.selectedIdx] : '⏰ Zeit abgelaufen')
-                        : '⏳ Noch geheim (Gegner spielt noch)';
+                        : '⏳ Noch geheim';
 
                     return `
-                        <div style="padding:12px; border-radius:10px; background:var(--surface-primary, rgba(6,9,19,0.65)); border:1px solid var(--card-border);">
-                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
-                                <strong style="font-size:0.85rem; color:var(--text-main); line-height:1.45;">
-                                    ${qIdx + 1}. ${escapeHtml(q.question)}
-                                </strong>
+                        <div class="qd-inspector-card">
+                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                                <div class="qd-inspector-q">${qIdx + 1}. ${escapeHtml(q.question)}</div>
                                 <button type="button"
-                                        class="ghost-tool-btn duel-inspector-depot-btn"
+                                        class="qd-depot-mini-btn duel-inspector-depot-btn"
                                         data-r="${roundNum}"
-                                        data-q="${qIdx}"
-                                        style="font-size:0.7rem; padding:3px 8px; flex-shrink:0;">
+                                        data-q="${qIdx}">
                                     📌 Depot
                                 </button>
                             </div>
-                            <div style="font-size:0.78rem; color:#4ade80; font-weight:700; margin-bottom:4px;">
-                                ✓ Richtige Antwort: ${escapeHtml(correctText)}
+                            <div class="qd-inspector-correct">✓ ${escapeHtml(correctText)}</div>
+                            <div class="qd-inspector-compare">
+                                <span><strong>Du (${myA?.timeSec ?? 20}s):</strong> <span style="color:${myA?.isCorrect ? '#15803d' : '#b91c1c'}; font-weight:700;">${escapeHtml(myChoiceText)}</span></span>
+                                <span><strong>Gegner${bothPlayed && oppA ? ` (${oppA.timeSec}s)` : ''}:</strong> <span style="color:${!bothPlayed ? '#64748b' : (oppA?.isCorrect ? '#15803d' : '#b91c1c')}; font-weight:700;">${escapeHtml(oppChoiceText)}</span></span>
                             </div>
-                            <div style="display:flex; flex-wrap:wrap; gap:12px; font-size:0.75rem; color:var(--text-muted); margin-bottom:6px;">
-                                <span>🩺 <strong>Du (${myA?.timeSec ?? 20}s):</strong> <span style="color:${myA?.isCorrect ? '#4ade80' : '#f87171'};">${escapeHtml(myChoiceText)}</span></span>
-                                <span>⚔️ <strong>Gegner ${bothPlayed && oppA ? '(' + oppA.timeSec + 's)' : ''}:</strong> <span style="color:${!bothPlayed ? 'var(--text-dim)' : (oppA?.isCorrect ? '#4ade80' : '#f87171')};">${escapeHtml(oppChoiceText)}</span></span>
-                            </div>
-                            <div style="font-size:0.78rem; color:var(--text-muted); line-height:1.5; border-top:1px dashed var(--card-border); padding-top:6px;">
-                                💡 ${escapeHtml(cleanMedicalExplanation(q.explanation))}
-                            </div>
+                            <div class="qd-inspector-expl">💡 ${escapeHtml(cleanMedicalExplanation(q.explanation))}</div>
                         </div>
                     `;
                 }).join('')}
@@ -1713,47 +3179,60 @@
         `;
     }
 
-    function renderThreeAnswerDots(answersArray, maskSecret) {
+    function renderThreeAnswerTiles(answersArray, maskSecret) {
         if (!Array.isArray(answersArray)) {
             return `
-                <span class="duel-dot empty"></span>
-                <span class="duel-dot empty"></span>
-                <span class="duel-dot empty"></span>
+                <span class="qd-tile is-empty"></span>
+                <span class="qd-tile is-empty"></span>
+                <span class="qd-tile is-empty"></span>
             `;
         }
         return [0, 1, 2].map(idx => {
             const ans = answersArray[idx];
-            if (!ans) return `<span class="duel-dot empty"></span>`;
-            if (maskSecret) return `<span class="duel-dot masked" title="Gegner hat diese Frage bereits beantwortet">?</span>`;
+            if (!ans) return `<span class="qd-tile is-empty"></span>`;
+            if (maskSecret) return `<span class="qd-tile is-masked" title="Gegner hat bereits geantwortet">?</span>`;
             return ans.isCorrect
-                ? `<span class="duel-dot hit" title="Richtig (${ans.timeSec}s)">✓</span>`
-                : `<span class="duel-dot miss" title="Falsch / Zeit abgelaufen">✕</span>`;
+                ? `<span class="qd-tile is-hit" title="Richtig (${ans.timeSec}s)"></span>`
+                : `<span class="qd-tile is-miss" title="Falsch / Zeit abgelaufen"></span>`;
+        }).join('');
+    }
+
+    function renderLiveArenaTilesHTML() {
+        return [0, 1, 2].map(idx => {
+            const ans = state.roundAnswers[idx];
+            if (ans) {
+                return ans.isCorrect
+                    ? `<span class="qd-tile is-hit" title="Frage ${idx + 1}: Richtig"></span>`
+                    : `<span class="qd-tile is-miss" title="Frage ${idx + 1}: Falsch"></span>`;
+            }
+            if (idx === state.activeQuestionIdx) {
+                return `<span class="qd-tile is-current" title="Aktuelle Frage"></span>`;
+            }
+            return `<span class="qd-tile is-empty"></span>`;
         }).join('');
     }
 
     function renderCategorySelectHTML() {
         const m = state.activeMatch;
+        if (!m) return '';
         const rNum = m.current_round;
+        const myRole = getMyRole(m);
+        const oppEmail = myRole === 'p1' ? m.player2_email : m.player1_email;
         const options = m.match_state.rounds[rNum]?.category_options || getRandomCategoryChoices();
 
         return `
-            <div class="duel-wrapper">
-                <div class="duel-nav-top">
-                    <button type="button" class="duel-btn duel-btn-secondary" id="duel-cancel-cat-btn">← Zurück zum Spielstand</button>
-                </div>
-                <div class="duel-cat-select-card">
-                    <div class="duel-round-pill-large">Runde ${rNum} von 5</div>
-                    <h2>Wähle die Fachkategorie für diese Runde</h2>
-                    <p>Du und dein Gegner beantwortet jeweils dieselben <strong>3 Fragen</strong> aus dem gewählten Thema (20 Sekunden pro Frage).</p>
+            <div class="qd-stage">
+                ${renderNavbarHTML({ showBack: true, backId: 'duel-cancel-cat-btn', showSync: false })}
 
-                    <div class="duel-cat-grid-4">
-                        ${options.map(cat => `
-                            <button type="button" class="duel-cat-choice-btn" data-cat="${escapeHtml(cat)}">
-                                <span class="duel-cat-icon">📚</span>
-                                <span class="duel-cat-name">${escapeHtml(cat)}</span>
-                                <span class="duel-cat-cta">3 Fragen starten ➔</span>
-                            </button>
-                        `).join('')}
+                <div class="qd-body">
+                    <div class="qd-wheel-screen">
+                        <div class="qd-wheel-kicker">Wähle Kategorie gegen</div>
+                        <div class="qd-wheel-opponent">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
+                        <div class="qd-wheel-subpill">Runde ${rNum} von 5 · 3 Fragen</div>
+
+                        <div class="qd-wheel-bezel">
+                            ${buildCategoryPieWheelSvg(options)}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -1762,46 +3241,76 @@
 
     function renderPlayingQuestionHTML() {
         const q = state.activeQuestions[state.activeQuestionIdx];
-        if (!q) return '';
+        const m = state.activeMatch;
+        if (!q || !m) return '';
+
+        const myRole = getMyRole(m);
+        const oppEmail = myRole === 'p1' ? m.player2_email : m.player1_email;
+        const ribbonBg = getCategoryRibbonColor(q.category);
 
         return `
-            <div class="duel-arena-wrapper">
-                <!-- OBEN MITTIG: DER 20-SEKUNDEN COUNTDOWN-BANNER -->
-                <div class="duel-timer-top-banner" id="duel-timer-top-banner">
-                    <div class="duel-timer-meta-row">
-                        <span class="duel-arena-round-tag">Runde ${state.activeRoundNum}/5 • Frage ${state.activeQuestionIdx + 1}/3</span>
-                        <span class="duel-arena-cat-tag">${escapeHtml(q.category)}</span>
-                        <span class="duel-timer-clock">⏱️ <strong id="duel-timer-seconds-text">20.0s</strong></span>
+            <div class="qd-stage">
+                <!-- OBEN: 3 PROGRESS-KACHELN + RUNDE GEGEN GEGNER (WIE LINKER SCREENSHOT) -->
+                <div class="qd-arena-top">
+                    <div class="qd-tiles-group" id="qd-live-progress-tiles">
+                        ${renderLiveArenaTilesHTML()}
                     </div>
-                    <div class="duel-timer-bar-track">
-                        <div class="duel-timer-bar-fill" id="duel-timer-bar-fill" style="width: 100%;"></div>
+                    <div class="qd-arena-round-label">
+                        Runde ${state.activeRoundNum} gegen ${escapeHtml(formatPlayerDisplayName(oppEmail))}
                     </div>
                 </div>
 
-                <!-- FRAGEN-KARTE -->
-                <div class="duel-question-card">
-                    <div class="duel-question-stem">${escapeHtml(q.question)}</div>
+                <div class="qd-body" style="padding-top:10px;">
+                    <!-- WEISSE FRAGENKARTE MIT FARBIGEM KATEGORIE-RIBBON -->
+                    <div class="qd-question-card">
+                        <div class="qd-cat-ribbon" style="background:${ribbonBg};">
+                            ${escapeHtml(q.category)}
+                        </div>
+                        <div class="qd-question-stem">${escapeHtml(q.question)}</div>
+                        <div class="qd-question-watermark" aria-hidden="true">Klinikduell</div>
+                    </div>
 
-                    <div class="duel-options-grid">
+                    <!-- 2x2 ANTHRAZIT ANTWORT-KACHELN -->
+                    <div class="qd-answers-grid">
                         ${q.options.map((optText, idx) => `
-                            <button type="button" class="duel-opt-btn" data-opt-idx="${idx}" title="Tastatur: ${idx + 1} oder ${String.fromCharCode(65 + idx)}">
-                                <span class="duel-opt-letter">${String.fromCharCode(65 + idx)}</span>
-                                <span class="duel-opt-text">${escapeHtml(optText)}</span>
+                            <button type="button"
+                                    class="qd-answer-btn"
+                                    data-opt-idx="${idx}"
+                                    title="Tastatur: ${idx + 1} oder ${String.fromCharCode(65 + idx)}">
+                                <span class="qd-answer-key">${String.fromCharCode(65 + idx)}</span>
+                                <span>${escapeHtml(optText)}</span>
                             </button>
                         `).join('')}
                     </div>
 
-                    <div id="duel-instant-feedback" class="duel-instant-feedback" style="display: none;"></div>
+                    <!-- DICKER GRÜNER QUIZ-DUELL TIMERBALKEN UNTEN -->
+                    <div class="qd-timer-wrap">
+                        <div class="qd-timer-track" id="qd-timer-track">
+                            <div class="qd-timer-fill" id="duel-timer-bar-fill"></div>
+                        </div>
+                        <div class="qd-timer-seconds" id="duel-timer-seconds-text">20.0s</div>
+                    </div>
+
+                    <!-- SOFORT-FEEDBACK & ERKLÄRUNG -->
+                    <div id="duel-instant-feedback" class="qd-feedback-card" style="display:none;"></div>
                 </div>
             </div>
         `;
     }
 
     // ========================================================================
-    // 7. EVENT-LISTENERS BINDEN
+    // 8. EVENT-LISTENERS BINDEN
     // ========================================================================
 
+    function bindCommonNavbarEvents() {
+        document.getElementById('qd-sound-toggle-btn')?.addEventListener('click', () => {
+            toggleSoundSetting();
+        });
+    }
+
     function bindLobbyEvents() {
+        bindCommonNavbarEvents();
+
         const emailInput = document.getElementById('duel-friend-email-input');
         emailInput?.addEventListener('input', e => {
             state.searchQueryEmail = e.target.value;
@@ -1828,7 +3337,7 @@
             createNewDuel(chosenBot);
         });
 
-        document.querySelectorAll('.duel-quick-opp-chip[data-opp-email]').forEach(chip => {
+        document.querySelectorAll('.qd-quick-chip[data-opp-email]').forEach(chip => {
             chip.addEventListener('click', () => {
                 const mail = chip.getAttribute('data-opp-email');
                 if (mail) createNewDuel(mail);
@@ -1848,7 +3357,7 @@
             });
         });
 
-        document.querySelectorAll('.duel-match-card[data-match-id]').forEach(card => {
+        document.querySelectorAll('.qd-match-row[data-match-id]').forEach(card => {
             card.addEventListener('click', () => {
                 const mId = card.getAttribute('data-match-id');
                 const found = state.matches.find(m => m.id === mId);
@@ -1864,13 +3373,18 @@
     }
 
     function bindMatchOverviewEvents() {
-        document.getElementById('duel-back-lobby-btn')?.addEventListener('click', async () => {
+        bindCommonNavbarEvents();
+
+        const goLobby = async () => {
             state.statusMessage = null;
             state.inspectedRoundNum = null;
             await loadMatches();
             state.viewMode = 'lobby';
             render();
-        });
+        };
+
+        document.getElementById('duel-back-lobby-btn')?.addEventListener('click', goLobby);
+        document.getElementById('duel-overview-lobby-btn')?.addEventListener('click', goLobby);
 
         document.getElementById('duel-sync-match-btn')?.addEventListener('click', async () => {
             await loadMatches();
@@ -1888,8 +3402,7 @@
             createNewDuel(oppEmail);
         });
 
-        // Klick auf gespielte Runden öffnet/schließt den Runden-Inspektor
-        document.querySelectorAll('.duel-round-row[data-inspect-round]').forEach(row => {
+        document.querySelectorAll('.qd-round-row[data-inspect-round]').forEach(row => {
             const rVal = row.getAttribute('data-inspect-round');
             if (!rVal) return;
             row.addEventListener('click', () => {
@@ -1900,7 +3413,6 @@
             });
         });
 
-        // Depot-Speicher-Buttons innerhalb des Runden-Inspektors
         document.querySelectorAll('.duel-inspector-depot-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
@@ -1913,21 +3425,30 @@
     }
 
     function bindCategorySelectEvents() {
+        bindCommonNavbarEvents();
+
         document.getElementById('duel-cancel-cat-btn')?.addEventListener('click', () => {
             state.viewMode = 'match_overview';
             render();
         });
 
-        document.querySelectorAll('.duel-cat-choice-btn[data-cat]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const chosen = btn.getAttribute('data-cat');
-                selectCategoryForRound(chosen);
+        document.querySelectorAll('.qd-wheel-slice[data-cat]').forEach(slice => {
+            const triggerPick = () => {
+                const chosen = slice.getAttribute('data-cat');
+                if (chosen) selectCategoryForRound(chosen);
+            };
+            slice.addEventListener('click', triggerPick);
+            slice.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    triggerPick();
+                }
             });
         });
     }
 
     function bindPlayingQuestionEvents() {
-        document.querySelectorAll('.duel-opt-btn[data-opt-idx]').forEach(btn => {
+        document.querySelectorAll('.qd-answer-btn[data-opt-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const idx = Number(btn.getAttribute('data-opt-idx'));
                 handleAnswerSubmission(idx, false);
