@@ -16,13 +16,22 @@
    11. DASHBOARD RENDERING & NOTABILITY-BOOKSHELF ENGINE
    12. PLAYER-LOGIK, CORNELL-OVERVIEW & MINDMAP-KONVERTER
    13. FORGE, GEMINI-API & DIDAKTISCHER MASTERPROMPT
-   14. LERN-DEPOT (KNOWLEDGE VAULT) & KI-PRÜFUNGS-GENERATOR
+   14. LERN-DEPOT V2.1 (THEMENGEBIETE-ORDNER-TRESOR & KI-PRÜFUNGS-GENERATOR)
    15. CREATOR HUB, FILE-DROPZONE & SUPABASE CLOUD-SYNC
    16. MOBILE CHALLENGE-PICKER, AUTO-SCROLL & EDITORIAL UX ENGINE
    17. ZENTRALER APPLICATION BOOTLOADER (DOMContentLoaded)
    18. BENTO DASHBOARD ENGINE (MINI-CARDS, KARUSSELL, DUAL-RING & DEEP-FOCUS)
    19. FULLSCREEN BOOKSHELF STUDIO
    20. FACHRICHTUNGS-FILTER & ORDNER-RESTORE
+   21. LAZY LOADING ENGINE FÜR MODULE
+   22. PERSISTENTE LEITNER SPACED REPETITION & KONZEPT-TELEMETRIE
+   23. CLINICAL DIDACTICS ENGINE (HOTSPOT-GUARD, CBM-QUIZ, CASCADE-INTERCEPT)
+   24. RADIOPAEDIA BILD-TRESOR & QUICK-ACCESS ENGINE
+   25. INTERAKTIVER FACHBEGRIFF-TOOLTIP-POPOVER
+   26. SOURCE COMPLETENESS AUDITOR & KI-LÜCKEN-NACHGENERATOR
+   27. LEFT SIDEBAR FULL-COLLAPSE ENGINE
+   28. EXECUTIVE UI ENGINE V8.1 (5-THEME NEURAL-DNA HERO, GLOWING RING & SHELL)
+   29. MOBILE PARITY ENGINE V1.0 (TOUCH-SAFE NAV, SWIPE-TO-CLOSE & DRAG GUARD)
    ========================================================================== */
 // ==========================================================================
 // 01. GLOBALE STATES, KONSTANTEN & BUILT-IN DEMO CASE
@@ -1591,6 +1600,8 @@ function ensureMobileResponsiveStyles() {
             .step-card,
             .quiz-card,
             .depot-card,
+            .dv-folder-card,
+            .dv-entry-card,
             .depot-q-card,
             .cascade-disease-container,
             .sr-topic-group,
@@ -1614,6 +1625,8 @@ function ensureMobileResponsiveStyles() {
             .cornell-notes,
             .cornell-summary p,
             .depot-quote-text,
+            .dv-entry-quote,
+            .dv-folder-title,
             .depot-q-stem,
             .quiz-opt-btn,
             .quiz-option,
@@ -2086,15 +2099,15 @@ function ensureMobileResponsiveStyles() {
                 touch-action: none;
             }
 
-            /* --- LERN-DEPOT: 1 Spalte über die gesamte Breite --- */
+            /* --- LERN-DEPOT V2.1: Block-Container & 1-Spalten-Grids --- */
             #depot-items-container {
-                grid-template-columns: minmax(0, 1fr) !important;
-                gap: 8px !important;
+                display: block !important;
                 width: 100% !important;
             }
 
             .depot-card-meta,
-            .depot-card-actions {
+            .depot-card-actions,
+            .dv-entry-footer {
                 flex-wrap: wrap !important;
                 gap: 6px !important;
             }
@@ -2212,7 +2225,8 @@ function refreshMobileHorizontalScrollContainers() {
             '.bento-lesson-table-card table',
             '.pharma-card table',
             '.osce-card table',
-            '.depot-card table'
+            '.depot-card table',
+            '.dv-entry-card table'
         ].join(', ');
 
         document.querySelectorAll(tableSelectors).forEach((table) => {
@@ -2553,11 +2567,11 @@ function getSuperFolderForCategoryHeuristic(cleanName) {
         return availableSupers.includes('Reproduktion') ? 'Reproduktion' : 'Allgemein';
     }
     if (
-        lower.includes('neuro') || lower.includes('nerv') || lower.includes('sinnes') || 
-        lower.includes('auge') || lower.includes('ophthal') || lower.includes('hno') || 
-        lower.includes('hals-nase') || lower.includes('ohr') || lower.includes('29.2') || 
-        lower.includes('myelon') || lower.includes('hirn') || lower.includes('gehirn') || 
-        lower.includes('spinal') || lower.includes('mening') || lower.includes('cns') || 
+        lower.includes('neuro') || lower.includes('nerv') || lower.includes('sinnes') ||
+        lower.includes('auge') || lower.includes('ophthal') || lower.includes('hno') ||
+        lower.includes('hals-nase') || lower.includes('ohr') || lower.includes('29.2') ||
+        lower.includes('myelon') || lower.includes('hirn') || lower.includes('gehirn') ||
+        lower.includes('spinal') || lower.includes('mening') || lower.includes('cns') ||
         lower.includes('zns') || lower.includes('cjk') || lower.includes('demenz')
     ) {
         return availableSupers.includes('Nervensystem und Sinnesorgane') ? 'Nervensystem und Sinnesorgane' : 'Allgemein';
@@ -3594,8 +3608,8 @@ window.promptCreateNewFolderWithSuper = async function() {
         confirmText: 'Ordner anlegen'
     });
     if (!res || !res.name) return;
-    const fallbackSuper = typeof getSuperFolderForCategoryHeuristic === 'function' 
-        ? getSuperFolderForCategoryHeuristic(res.name) 
+    const fallbackSuper = typeof getSuperFolderForCategoryHeuristic === 'function'
+        ? getSuperFolderForCategoryHeuristic(res.name)
         : 'Allgemein';
     createNewFolder(res.name, res.superFolder || fallbackSuper);
 };
@@ -4118,7 +4132,7 @@ window.toggleSidebar = function(forceOpen) {
 
 function escapeHtml(str) {
     if (!str) return '';
-    return String(str).replace(/[&<>'"]/g, 
+    return String(str).replace(/[&<>'"]/g,
         tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
     );
 }
@@ -4148,11 +4162,11 @@ window.switchTab = function(tab, el) {
     }
 
     const allViews = [
-        'dashboard-view', 
-        'player-view', 
-        'forge-view', 
-        'settings-view', 
-        'depot-view', 
+        'dashboard-view',
+        'player-view',
+        'forge-view',
+        'settings-view',
+        'depot-view',
         'pharmacology-view',
         'mindmap-view',
         'duel-view',
@@ -4221,7 +4235,7 @@ window.switchTab = function(tab, el) {
         }
         return;
     }
-   
+
     if (tab === 'friends') {
         window.isSpecialtyBlindMode = false;
         const friendsView = document.getElementById('friends-view');
@@ -5111,11 +5125,11 @@ function renderDashboardCases() {
                             : '';
 
                         return `
-                        <div class="case-card case-card-minimal ${srFrameClass} ${inProgress ? 'in-progress' : ''} ${isSolved ? 'is-solved-card' : ''}" 
-                             draggable="true" 
-                             data-case-id="${encodeURIComponent(c.case_id)}" 
+                        <div class="case-card case-card-minimal ${srFrameClass} ${inProgress ? 'in-progress' : ''} ${isSolved ? 'is-solved-card' : ''}"
+                             draggable="true"
+                             data-case-id="${encodeURIComponent(c.case_id)}"
                              title="${escapeHtml(cardTooltip)}"
-                             role="button" 
+                             role="button"
                              tabindex="0">
 
                             <div class="case-card-actions case-card-hover-actions">
@@ -5617,11 +5631,11 @@ function renderBookshelf(casesArray) {
             const name = row.dataset.folderName;
             const isSuper = row.dataset.isSuper === 'true';
 
-            draggedItemState = { 
-                type: 'bookshelf-folder', 
-                name: name, 
+            draggedItemState = {
+                type: 'bookshelf-folder',
+                name: name,
                 isSuper: isSuper,
-                parentSuper: row.dataset.parentSuper || null 
+                parentSuper: row.dataset.parentSuper || null
             };
 
             row.classList.add('bookshelf-item-dragging');
@@ -6399,7 +6413,7 @@ window.toggleSubjectProgressModal = function(forceOpen) {
     const modal = document.getElementById('subject-progress-modal');
     if (!modal) return;
     const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : (modal.style.display === 'none');
-    
+
     if (shouldOpen) {
         renderSubjectProgressDrawer();
         modal.style.display = 'flex';
@@ -6943,7 +6957,7 @@ window.validateAndSaveCustomCase = function() {
 };
 
 // ==========================================================================
-// 14. LERN-DEPOT V2.0 (THEMENGEBIETE-ORDNER-TRESOR & KI-PRÜFUNGS-GENERATOR)
+// 14. LERN-DEPOT V2.1 (THEMENGEBIETE-ORDNER-TRESOR & KI-PRÜFUNGS-GENERATOR)
 // ==========================================================================
 let currentDepotFilter = 'open';
 let activeDepotFolder = null;       // null = Themengebiete-Ordner-Übersicht | string = geöffneter Ordner
@@ -6965,215 +6979,497 @@ if (typeof window.showScorePopup !== 'function') {
 }
 
 function ensureDepotVaultV2Styles() {
-    if (document.getElementById('mc-depot-vault-v2-css')) return;
+    if (document.getElementById('mc-depot-vault-v21-css')) return;
+    const oldStyle = document.getElementById('mc-depot-vault-v2-css');
+    if (oldStyle) oldStyle.remove();
+
     const style = document.createElement('style');
-    style.id = 'mc-depot-vault-v2-css';
+    style.id = 'mc-depot-vault-v21-css';
     style.textContent = `
         /* ==================================================================
-           LERN-DEPOT V2.0 – THEMENGEBIETE-ORDNER-TRESOR (DARK & LIGHT MODE)
+           LERN-DEPOT V2.1 – EXECUTIVE 5-THEME FOLDER VAULT (PIXEL-PERFECT)
            ================================================================== */
+        #depot-view.panel {
+            background: var(--exec-surface-panel, var(--panel-bg)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
+            border-radius: 18px !important;
+            padding: 24px 26px !important;
+            box-shadow: var(--exec-card-shadow, var(--shadow-md)) !important;
+            color: var(--exec-text-strong, var(--text-main)) !important;
+            overflow: visible !important;
+        }
+
         #depot-view #depot-items-container.depot-items-grid {
             display: block !important;
             width: 100% !important;
         }
 
+        /* --- 14.1 HEADER-BEREICH --- */
         #depot-view .depot-header-row {
-            padding: 18px 20px;
-            border-radius: 16px;
-            background: linear-gradient(135deg, rgba(2, 132, 199, 0.14) 0%, rgba(15, 23, 42, 0.72) 100%);
-            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
-            margin-bottom: 18px;
-            align-items: center;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            flex-wrap: wrap !important;
+            gap: 14px 20px !important;
+            padding: 18px 20px !important;
+            margin: 0 0 16px 0 !important;
+            border-radius: 14px !important;
+            background: linear-gradient(
+                135deg,
+                color-mix(in srgb, var(--exec-accent, #38bdf8) 10%, var(--exec-surface-subtle, rgba(15, 23, 42, 0.55))) 0%,
+                var(--exec-surface-subtle, rgba(15, 23, 42, 0.45)) 100%
+            ) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
         }
 
+        #depot-view .depot-header-row > div:first-child {
+            min-width: 0;
+            flex: 1 1 280px;
+        }
+
+        #depot-view .depot-header-row .panel-title {
+            margin: 0 0 4px 0 !important;
+            font-size: 1.2rem !important;
+            font-weight: 800 !important;
+            letter-spacing: -0.02em !important;
+            color: var(--exec-text-strong, var(--text-main)) !important;
+            display: block !important;
+            line-height: 1.25 !important;
+        }
+
+        #depot-view .depot-header-row .panel-subtitle {
+            margin: 0 !important;
+            font-size: 0.83rem !important;
+            line-height: 1.48 !important;
+            color: var(--exec-text-muted, var(--text-muted)) !important;
+        }
+
+        #depot-view .depot-header-row > div:last-child {
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            flex-wrap: wrap !important;
+            flex-shrink: 0;
+        }
+
+        #depot-view .depot-stats-pills {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+        }
+
+        #depot-view .depot-stat-pill {
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            height: 36px !important;
+            padding: 0 12px !important;
+            border-radius: 10px !important;
+            font-size: 0.78rem !important;
+            font-weight: 700 !important;
+            background: var(--exec-surface, var(--surface-card)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
+            color: var(--exec-text-body, var(--text-main)) !important;
+            box-shadow: none !important;
+            white-space: nowrap !important;
+        }
+
+        #depot-view .depot-stat-pill strong {
+            font-family: 'JetBrains Mono', monospace !important;
+            font-size: 0.84rem !important;
+            font-weight: 800 !important;
+        }
+
+        #depot-view #btn-generate-depot-quiz {
+            height: 36px !important;
+            padding: 0 15px !important;
+            border-radius: 10px !important;
+            font-size: 0.8rem !important;
+            font-weight: 700 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            gap: 6px !important;
+            white-space: nowrap !important;
+        }
+
+        /* --- 14.2 TOOLBAR (EINHEITLICHE 38px-KONTROLLHÖHE, KEIN SELECT-ÜBERLAUF) --- */
         #depot-view .depot-toolbar {
-            padding: 10px 12px;
-            border-radius: 14px;
-            background: var(--surface-secondary, rgba(15, 23, 42, 0.45));
-            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.18));
-            margin-bottom: 14px;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: space-between !important;
+            flex-wrap: wrap !important;
+            gap: 10px 12px !important;
+            padding: 8px 10px !important;
+            margin: 0 0 12px 0 !important;
+            border-radius: 13px !important;
+            background: var(--exec-surface-subtle, var(--surface-secondary)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
         }
 
+        #depot-view .depot-toolbar .segmented-control {
+            display: inline-flex !important;
+            align-items: center !important;
+            flex-wrap: nowrap !important;
+            gap: 3px !important;
+            padding: 3px !important;
+            margin: 0 !important;
+            border-radius: 10px !important;
+            background: var(--exec-seg-bg, rgba(15, 23, 42, 0.45)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
+            flex-shrink: 0;
+        }
+
+        #depot-view .depot-toolbar .segmented-btn {
+            height: 32px !important;
+            padding: 0 13px !important;
+            border-radius: 7px !important;
+            font-size: 0.78rem !important;
+            font-weight: 700 !important;
+            line-height: 1 !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            white-space: nowrap !important;
+            color: var(--exec-text-muted, var(--text-muted)) !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease !important;
+        }
+
+        #depot-view .depot-toolbar .segmented-btn:hover {
+            color: var(--exec-text-strong, var(--text-main)) !important;
+        }
+
+        #depot-view .depot-toolbar .segmented-btn.active {
+            background: var(--exec-seg-active-bg, rgba(56, 189, 248, 0.16)) !important;
+            color: var(--exec-accent, var(--accent-blue)) !important;
+            box-shadow: var(--exec-seg-active-shadow, inset 0 0 0 1px rgba(56, 189, 248, 0.35)) !important;
+        }
+
+        #depot-view .depot-search-wrap {
+            display: flex !important;
+            align-items: center !important;
+            gap: 8px !important;
+            flex: 1 1 300px !important;
+            min-width: 0 !important;
+            justify-content: flex-end !important;
+        }
+
+        #depot-view .depot-select,
+        #depot-view .depot-search-wrap .depot-search-input {
+            height: 38px !important;
+            min-height: 38px !important;
+            border-radius: 10px !important;
+            padding: 0 12px !important;
+            font-size: 0.8rem !important;
+            font-weight: 500 !important;
+            background: var(--exec-search-bg, var(--input-bg)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
+            color: var(--exec-text-strong, var(--text-main)) !important;
+            transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease !important;
+        }
+
+        #depot-view .depot-select {
+            flex: 1 1 180px !important;
+            min-width: 0 !important;
+            max-width: 260px !important;
+            font-weight: 600 !important;
+            text-overflow: ellipsis !important;
+            overflow: hidden !important;
+            white-space: nowrap !important;
+            cursor: pointer !important;
+        }
+
+        #depot-view .depot-search-wrap .depot-search-input {
+            flex: 1 1 170px !important;
+            min-width: 0 !important;
+            max-width: 250px !important;
+        }
+
+        #depot-view .depot-select:focus,
+        #depot-view .depot-search-wrap .depot-search-input:focus {
+            background: var(--exec-search-focus-bg, var(--exec-surface)) !important;
+            border-color: var(--exec-accent, var(--accent-blue)) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--exec-accent, #38bdf8) 18%, transparent) !important;
+            outline: none !important;
+        }
+
+        /* --- 14.3 QUICK-ADD LEISTE --- */
         #depot-view .depot-quick-add {
-            border-radius: 13px;
-            background: var(--surface-secondary, rgba(15, 23, 42, 0.4));
-            border: 1px dashed rgba(56, 189, 248, 0.35);
-            padding: 10px 12px;
-            margin-bottom: 20px;
-            align-items: center;
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            padding: 7px 9px 7px 14px !important;
+            margin: 0 0 22px 0 !important;
+            border-radius: 12px !important;
+            background: var(--exec-surface-subtle, var(--surface-secondary)) !important;
+            border: 1px dashed var(--exec-border-hover, var(--card-border)) !important;
+            transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease !important;
         }
 
-        /* Fachbereich-Sektion in der Ordner-Übersicht */
-        .dv-super-section {
-            margin-bottom: 24px;
+        #depot-view .depot-quick-add:focus-within {
+            border-style: solid !important;
+            border-color: var(--exec-accent, var(--accent-blue)) !important;
+            background: var(--exec-search-focus-bg, var(--exec-surface)) !important;
+            box-shadow: 0 0 0 3px color-mix(in srgb, var(--exec-accent, #38bdf8) 14%, transparent) !important;
         }
+
+        #depot-view #depot-manual-input {
+            flex: 1 1 auto !important;
+            min-width: 0 !important;
+            height: 36px !important;
+            padding: 0 4px !important;
+            border: none !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            font-size: 0.84rem !important;
+            color: var(--exec-text-strong, var(--text-main)) !important;
+        }
+
+        #depot-view .depot-quick-add > button {
+            height: 36px !important;
+            padding: 0 16px !important;
+            border-radius: 9px !important;
+            font-size: 0.8rem !important;
+            font-weight: 700 !important;
+            flex-shrink: 0 !important;
+            white-space: nowrap !important;
+        }
+
+        /* --- 14.4 KI-PRÜFUNGS-ARENA IM DEPOT (HARMONISIERT FÜR ALLE 5 THEMES) --- */
+        #depot-view .depot-quiz-arena {
+            margin: 0 0 20px 0 !important;
+            padding: 18px 20px !important;
+            border-radius: 15px !important;
+            background: var(--exec-surface, var(--surface-card)) !important;
+            border: 1px solid color-mix(in srgb, var(--exec-accent, #38bdf8) 42%, var(--exec-border, transparent)) !important;
+            box-shadow: var(--exec-card-shadow, var(--shadow-md)) !important;
+        }
+
+        #depot-view .depot-quiz-header {
+            padding-bottom: 12px !important;
+            margin-bottom: 14px !important;
+            border-bottom: 1px solid var(--exec-divider, var(--divider-color)) !important;
+        }
+
+        #depot-view .depot-q-card {
+            background: var(--exec-surface-subtle, var(--surface-secondary)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
+            border-radius: 12px !important;
+            padding: 16px !important;
+        }
+
+        #depot-view .depot-q-feedback {
+            background: var(--exec-surface, var(--surface-card)) !important;
+            border: 1px solid var(--exec-border, var(--card-border)) !important;
+            border-left: 4px solid var(--exec-accent, var(--accent-blue)) !important;
+            color: var(--exec-text-body, var(--text-main)) !important;
+        }
+
+        .dv-skeleton-card {
+            height: 108px;
+            width: 100%;
+            border-radius: 12px;
+        }
+
+        .dv-quiz-verdict {
+            font-weight: 800;
+            margin-bottom: 5px;
+            font-size: 0.85rem;
+        }
+
+        .dv-quiz-verdict.is-correct { color: var(--color-symptom, #10b981); }
+        .dv-quiz-verdict.is-wrong   { color: var(--color-risk, #ef4444); }
+
+        .dv-mastery-prompt-label {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: var(--exec-text-muted, var(--text-muted));
+        }
+
+        /* --- 14.5 FACHBEREICH-SEKTIONEN & ORDNER-GRID --- */
+        .dv-super-section {
+            margin-bottom: 26px;
+        }
+
         .dv-super-section:last-child {
-            margin-bottom: 4px;
+            margin-bottom: 2px;
         }
 
         .dv-super-heading {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 10px;
-            margin-bottom: 12px;
-            padding-bottom: 7px;
-            border-bottom: 1px solid var(--divider-color, rgba(148, 163, 184, 0.14));
+            gap: 12px;
+            margin-bottom: 14px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--exec-divider, var(--divider-color));
         }
 
         .dv-super-heading-left {
             display: flex;
             align-items: center;
             gap: 8px;
-            font-size: 0.76rem;
+            font-size: 0.74rem;
             font-weight: 800;
             text-transform: uppercase;
-            letter-spacing: 0.06em;
-            color: var(--text-muted, #94a3b8);
+            letter-spacing: 0.07em;
+            color: var(--exec-text-muted, var(--text-muted));
+            min-width: 0;
         }
 
         .dv-super-dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
+            background: var(--dv-accent, #38bdf8);
             flex-shrink: 0;
         }
 
         .dv-super-count {
             font-family: 'JetBrains Mono', monospace;
-            font-size: 0.7rem;
+            font-size: 0.71rem;
             font-weight: 700;
-            color: var(--text-dim, #64748b);
+            color: var(--exec-text-dim, var(--text-dim));
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
-        /* Ordner-Grid */
         .dv-folders-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
             gap: 16px;
+            align-items: stretch;
         }
 
         .dv-folder-card {
             position: relative;
-            margin-top: 10px;
-            border-radius: 0 16px 16px 16px;
-            background: var(--surface-card, rgba(15, 23, 42, 0.78));
-            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
-            padding: 16px 17px 14px 17px;
+            height: 100%;
+            border-radius: 14px;
+            overflow: hidden;
+            background: var(--exec-surface, var(--surface-card));
+            border: 1px solid var(--exec-border, var(--card-border));
+            border-top: 3px solid var(--dv-accent, #38bdf8);
+            padding: 16px 17px 14px;
             display: flex;
             flex-direction: column;
             gap: 12px;
             cursor: pointer;
-            box-shadow: var(--elevation-card-shadow, 0 4px 18px rgba(0, 0, 0, 0.25));
-            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
-            animation: dvFadeUp 0.22s ease-out both;
+            box-shadow: var(--exec-card-shadow, var(--elevation-card-shadow));
+            transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+            animation: dvFadeUp 0.2s ease-out both;
             outline: none;
-        }
-
-        /* Authentische Aktenordner-Lasche oben links */
-        .dv-folder-card::before {
-            content: '';
-            position: absolute;
-            top: -10px;
-            left: -1px;
-            width: 88px;
-            height: 11px;
-            border-radius: 9px 11px 0 0;
-            background: var(--dv-accent, #38bdf8);
-            opacity: 0.85;
-            transition: width 0.2s ease, opacity 0.18s ease;
         }
 
         .dv-folder-card:hover,
         .dv-folder-card:focus-visible {
-            transform: translateY(-3px);
-            border-color: var(--dv-accent, #38bdf8);
-            box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--dv-accent-soft, rgba(56, 189, 248, 0.3));
+            transform: translateY(-2px);
+            background: var(--exec-surface-hover, var(--exec-surface));
+            border-color: var(--dv-accent-border, var(--exec-border-hover));
+            border-top-color: var(--dv-accent, #38bdf8);
+            box-shadow: var(--exec-card-hover-shadow, 0 12px 26px -10px rgba(0, 0, 0, 0.38));
         }
 
-        .dv-folder-card:hover::before,
-        .dv-folder-card:focus-visible::before {
-            width: 112px;
-            opacity: 1;
+        .dv-folder-card:focus-visible {
+            box-shadow: 0 0 0 2px var(--dv-accent, #38bdf8), var(--exec-card-hover-shadow, none);
         }
 
         .dv-folder-card.is-all-mastered {
-            border-color: rgba(16, 185, 129, 0.35);
+            border-top-color: var(--color-symptom, #10b981);
         }
 
         .dv-folder-top {
             display: flex;
-            align-items: flex-start;
+            align-items: center;
             justify-content: space-between;
             gap: 10px;
         }
 
         .dv-folder-icon-badge {
-            width: 42px;
-            height: 42px;
-            border-radius: 12px;
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
             background: var(--dv-accent-soft, rgba(56, 189, 248, 0.14));
-            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.35));
-            display: flex;
+            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.32));
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.25rem;
+            font-size: 1.15rem;
             flex-shrink: 0;
         }
 
         .dv-folder-badges {
-            display: flex;
+            display: inline-flex;
             align-items: center;
+            justify-content: flex-end;
             gap: 6px;
             flex-wrap: wrap;
-            justify-content: flex-end;
-        }
-
-        .dv-status-chip {
-            font-family: 'JetBrains Mono', monospace;
-            font-size: 0.69rem;
-            font-weight: 800;
-            padding: 3px 9px;
-            border-radius: 999px;
-            white-space: nowrap;
-        }
-
-        .dv-status-chip.is-open {
-            background: rgba(245, 158, 11, 0.16);
-            color: #fbbf24;
-            border: 1px solid rgba(245, 158, 11, 0.38);
-        }
-
-        .dv-status-chip.is-done {
-            background: rgba(16, 185, 129, 0.16);
-            color: #34d399;
-            border: 1px solid rgba(16, 185, 129, 0.38);
+            min-width: 0;
         }
 
         .dv-code-pill {
             font-family: 'JetBrains Mono', monospace;
             font-size: 0.66rem;
-            font-weight: 800;
-            padding: 2px 7px;
+            font-weight: 700;
+            padding: 3px 7px;
             border-radius: 6px;
-            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.14));
-            color: var(--dv-accent, #38bdf8);
-            width: fit-content;
+            background: var(--exec-surface-subtle, rgba(148, 163, 184, 0.12));
+            border: 1px solid var(--exec-border, var(--card-border));
+            color: var(--exec-text-muted, var(--text-muted));
+            white-space: nowrap;
         }
 
-        .dv-folder-title-wrap {
-            display: flex;
-            flex-direction: column;
+        .dv-status-chip {
+            display: inline-flex;
+            align-items: center;
             gap: 4px;
-            min-width: 0;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .dv-status-chip.is-open {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.34);
+        }
+
+        .dv-status-chip.is-done {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.34);
         }
 
         .dv-folder-title {
             margin: 0;
-            font-size: 0.96rem;
+            font-size: 0.95rem;
             font-weight: 800;
-            line-height: 1.32;
-            color: var(--text-main, #f8fafc);
+            line-height: 1.36;
+            min-height: 2.72em;
+            color: var(--exec-text-strong, var(--text-main));
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            word-break: break-word;
+            letter-spacing: -0.01em;
+        }
+
+        .dv-folder-preview {
+            font-size: 0.78rem;
+            line-height: 1.46;
+            min-height: 46px;
+            color: var(--exec-text-muted, var(--text-muted));
+            background: var(--exec-surface-subtle, var(--surface-secondary));
+            border: 1px solid var(--exec-divider, var(--divider-color));
+            border-left: 2.5px solid var(--dv-accent, #38bdf8);
+            padding: 7px 10px;
+            border-radius: 8px;
             display: -webkit-box;
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
@@ -7181,25 +7477,17 @@ function ensureDepotVaultV2Styles() {
             word-break: break-word;
         }
 
-        .dv-folder-preview {
-            font-size: 0.77rem;
-            line-height: 1.42;
-            color: var(--text-muted, #94a3b8);
-            background: var(--surface-secondary, rgba(6, 9, 19, 0.42));
-            border-left: 2.5px solid var(--dv-accent, #38bdf8);
-            padding: 6px 9px;
-            border-radius: 0 7px 7px 0;
-            display: -webkit-box;
-            -webkit-line-clamp: 2;
-            -webkit-box-orient: vertical;
-            overflow: hidden;
+        .dv-folder-bottom {
+            margin-top: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
         }
 
         .dv-folder-progress-wrap {
             display: flex;
             flex-direction: column;
             gap: 5px;
-            margin-top: auto;
         }
 
         .dv-folder-progress-meta {
@@ -7208,14 +7496,20 @@ function ensureDepotVaultV2Styles() {
             align-items: center;
             font-size: 0.71rem;
             font-weight: 700;
-            color: var(--text-muted, #94a3b8);
+            color: var(--exec-text-muted, var(--text-muted));
+        }
+
+        .dv-progress-pct {
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            color: var(--exec-text-body, var(--text-main));
         }
 
         .dv-folder-progress-track {
             width: 100%;
-            height: 6px;
+            height: 5px;
             border-radius: 999px;
-            background: rgba(148, 163, 184, 0.16);
+            background: var(--exec-ring-track, rgba(148, 163, 184, 0.16));
             overflow: hidden;
         }
 
@@ -7231,14 +7525,15 @@ function ensureDepotVaultV2Styles() {
             align-items: center;
             justify-content: space-between;
             gap: 8px;
+            min-height: 30px;
             padding-top: 9px;
-            border-top: 1px solid var(--divider-color, rgba(148, 163, 184, 0.12));
+            border-top: 1px solid var(--exec-divider, var(--divider-color));
         }
 
         .dv-folder-open-cta {
-            font-size: 0.76rem;
+            font-size: 0.77rem;
             font-weight: 800;
-            color: var(--dv-accent, #38bdf8);
+            color: var(--dv-accent, var(--exec-accent, #38bdf8));
             display: inline-flex;
             align-items: center;
             gap: 4px;
@@ -7250,25 +7545,29 @@ function ensureDepotVaultV2Styles() {
         }
 
         .dv-folder-quiz-mini-btn {
-            padding: 4px 9px;
-            border-radius: 8px;
-            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.35));
+            height: 26px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.34));
             background: var(--dv-accent-soft, rgba(56, 189, 248, 0.12));
-            color: var(--text-main, #f8fafc);
-            font-size: 0.7rem;
+            color: var(--exec-text-strong, var(--text-main));
+            font-family: inherit;
+            font-size: 0.71rem;
             font-weight: 700;
             cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
             transition: transform 0.14s ease, filter 0.14s ease;
         }
 
         .dv-folder-quiz-mini-btn:hover {
-            transform: scale(1.04);
-            filter: brightness(1.15);
+            transform: translateY(-1px);
+            filter: brightness(1.12);
         }
 
-        /* ==================================================================
-           GEÖFFNETER ORDNER: BREADCRUMB, HERO & HIGH-YIELD KARTEN
-           ================================================================== */
+        /* --- 14.6 GEÖFFNETER ORDNER: BREADCRUMB, HERO & LERNKARTEN --- */
         .dv-breadcrumb-bar {
             display: flex;
             align-items: center;
@@ -7281,27 +7580,32 @@ function ensureDepotVaultV2Styles() {
         .dv-breadcrumb-left {
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 10px;
             flex-wrap: wrap;
+            min-width: 0;
         }
 
         .dv-back-folders-btn {
+            height: 34px;
+            padding: 0 13px;
+            border-radius: 9px;
+            border: 1px solid var(--exec-border, var(--card-border));
+            background: var(--exec-surface, var(--surface-card));
+            color: var(--exec-text-strong, var(--text-main));
+            font-family: inherit;
+            font-size: 0.79rem;
+            font-weight: 700;
+            cursor: pointer;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            padding: 7px 13px;
-            border-radius: 10px;
-            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.28));
-            background: var(--surface-card, rgba(15, 23, 42, 0.75));
-            color: var(--text-main, #f8fafc);
-            font-size: 0.8rem;
-            font-weight: 700;
-            cursor: pointer;
+            white-space: nowrap;
             transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
         }
 
         .dv-back-folders-btn:hover {
-            border-color: var(--accent-blue, #38bdf8);
+            border-color: var(--exec-accent, var(--accent-blue));
+            background: var(--exec-surface-hover, var(--exec-surface));
             transform: translateX(-2px);
         }
 
@@ -7310,21 +7614,29 @@ function ensureDepotVaultV2Styles() {
             align-items: center;
             gap: 6px;
             font-size: 0.78rem;
-            color: var(--text-muted, #94a3b8);
+            color: var(--exec-text-muted, var(--text-muted));
             font-weight: 600;
+            flex-wrap: wrap;
+            min-width: 0;
         }
 
         .dv-breadcrumb-trail strong {
-            color: var(--text-main, #f8fafc);
+            color: var(--exec-text-strong, var(--text-main));
         }
 
         .dv-folder-hero {
             position: relative;
-            border-radius: 16px;
+            border-radius: 15px;
             padding: 18px 20px;
             margin-bottom: 18px;
-            background: linear-gradient(135deg, var(--dv-accent-soft, rgba(56, 189, 248, 0.14)) 0%, var(--surface-card, rgba(15, 23, 42, 0.85)) 75%);
-            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.35));
+            background: linear-gradient(
+                135deg,
+                color-mix(in srgb, var(--dv-accent, #38bdf8) 10%, var(--exec-surface, #0f172a)) 0%,
+                var(--exec-surface, var(--surface-card)) 70%
+            );
+            border: 1px solid var(--exec-border, var(--card-border));
+            border-left: 4px solid var(--dv-accent, #38bdf8);
+            box-shadow: var(--exec-card-shadow, var(--elevation-card-shadow));
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -7338,38 +7650,60 @@ function ensureDepotVaultV2Styles() {
             align-items: center;
             gap: 14px;
             min-width: 0;
-            flex: 1 1 260px;
+            flex: 1 1 280px;
+        }
+
+        .dv-folder-hero-content {
+            min-width: 0;
+            flex: 1 1 auto;
         }
 
         .dv-folder-hero-icon {
-            width: 52px;
-            height: 52px;
-            border-radius: 14px;
-            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.18));
-            border: 1.5px solid var(--dv-accent-border, rgba(56, 189, 248, 0.45));
-            display: flex;
+            width: 50px;
+            height: 50px;
+            border-radius: 13px;
+            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.16));
+            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.4));
+            display: inline-flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.6rem;
+            font-size: 1.5rem;
             flex-shrink: 0;
         }
 
+        .dv-folder-hero-title-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 5px;
+        }
+
         .dv-folder-hero-title {
-            margin: 2px 0 4px 0;
-            font-size: 1.12rem;
+            margin: 0;
+            font-size: 1.1rem;
             font-weight: 800;
-            color: var(--text-main, #f8fafc);
+            letter-spacing: -0.015em;
+            color: var(--exec-text-strong, var(--text-main));
             line-height: 1.28;
         }
 
         .dv-folder-hero-meta {
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             flex-wrap: wrap;
             font-size: 0.76rem;
-            color: var(--text-muted, #94a3b8);
+            color: var(--exec-text-muted, var(--text-muted));
             font-weight: 600;
+        }
+
+        .dv-hero-stat-open { color: var(--warning, #f59e0b); font-weight: 700; }
+        .dv-hero-stat-done { color: var(--color-symptom, #10b981); font-weight: 700; }
+
+        .dv-hero-progress {
+            margin-top: 9px;
+            max-width: 340px;
         }
 
         .dv-folder-hero-actions {
@@ -7377,63 +7711,87 @@ function ensureDepotVaultV2Styles() {
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+
+        .dv-folder-hero-actions .action-btn {
+            height: 36px !important;
+            padding: 0 14px !important;
+            border-radius: 9px !important;
+            font-size: 0.79rem !important;
+            white-space: nowrap;
         }
 
         /* Karten-Grid im geöffneten Ordner */
         .dv-cards-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-            gap: 14px;
+            grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 16px;
+            align-items: stretch;
         }
 
         .dv-entry-card {
+            height: 100%;
             border-radius: 14px;
-            background: var(--surface-card, rgba(15, 23, 42, 0.8));
-            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
+            background: var(--exec-surface, var(--surface-card));
+            border: 1px solid var(--exec-border, var(--card-border));
             border-left: 4px solid var(--warning, #f59e0b);
-            padding: 15px 16px;
+            padding: 15px 16px 14px;
             display: flex;
             flex-direction: column;
             justify-content: space-between;
             gap: 12px;
-            box-shadow: var(--elevation-card-shadow, 0 4px 14px rgba(0, 0, 0, 0.22));
-            transition: transform 0.16s ease, border-color 0.16s ease;
-            animation: dvFadeUp 0.22s ease-out both;
+            box-shadow: var(--exec-card-shadow, var(--elevation-card-shadow));
+            transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+            animation: dvFadeUp 0.2s ease-out both;
         }
 
         .dv-entry-card:hover {
             transform: translateY(-2px);
-            border-color: rgba(56, 189, 248, 0.45);
+            border-color: var(--exec-border-hover, rgba(56, 189, 248, 0.4));
+            border-left-color: var(--warning, #f59e0b);
+            box-shadow: var(--exec-card-hover-shadow, 0 10px 24px -10px rgba(0, 0, 0, 0.35));
         }
 
         .dv-entry-card.is-mastered {
             border-left-color: var(--color-symptom, #10b981);
-            opacity: 0.86;
+        }
+
+        .dv-entry-card.is-mastered:hover {
+            border-left-color: var(--color-symptom, #10b981);
+        }
+
+        .dv-entry-body {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 0;
         }
 
         .dv-entry-top {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 8px;
-            margin-bottom: 6px;
+            gap: 10px;
+            min-width: 0;
         }
 
         .dv-origin-btn {
+            flex: 1 1 auto;
+            min-width: 0;
             background: transparent;
             border: none;
             padding: 0;
             font-family: inherit;
             font-size: 0.72rem;
             font-weight: 800;
-            color: var(--accent-blue, #38bdf8);
+            color: var(--exec-accent, var(--accent-blue));
             text-transform: uppercase;
             letter-spacing: 0.03em;
             text-align: left;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
-            max-width: 72%;
         }
 
         .dv-origin-btn.is-link {
@@ -7448,101 +7806,165 @@ function ensureDepotVaultV2Styles() {
             display: inline-flex;
             align-items: center;
             gap: 5px;
+            align-self: flex-start;
             font-size: 0.71rem;
             font-weight: 700;
-            color: var(--accent-cyan, #38bdf8);
-            background: rgba(56, 189, 248, 0.11);
-            border: 1px solid rgba(56, 189, 248, 0.25);
+            color: var(--exec-accent, var(--accent-cyan));
+            background: color-mix(in srgb, var(--exec-accent, #38bdf8) 12%, transparent);
+            border: 1px solid color-mix(in srgb, var(--exec-accent, #38bdf8) 28%, transparent);
             padding: 3px 9px;
             border-radius: 999px;
-            margin-bottom: 8px;
             max-width: 100%;
             word-break: break-word;
         }
 
         .dv-entry-quote {
-            font-size: 0.9rem;
-            line-height: 1.58;
-            color: var(--text-main, #f8fafc);
-            background: var(--surface-secondary, rgba(6, 9, 19, 0.48));
-            border: 1px solid var(--divider-color, rgba(148, 163, 184, 0.12));
+            font-size: 0.88rem;
+            line-height: 1.6;
+            white-space: pre-line;
+            color: var(--exec-text-strong, var(--text-main));
+            background: var(--exec-surface-subtle, var(--surface-secondary));
+            border: 1px solid var(--exec-divider, var(--divider-color));
             border-radius: 10px;
             padding: 11px 13px;
             overflow-wrap: break-word;
             word-break: break-word;
         }
 
+        .dv-entry-bottom {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            margin-top: auto;
+        }
+
         .dv-note-row {
             display: flex;
             align-items: center;
             gap: 7px;
-            padding: 5px 8px;
-            border-radius: 8px;
-            background: rgba(148, 163, 184, 0.06);
-            border: 1px solid transparent;
-            transition: border-color 0.15s ease;
+            padding: 6px 10px;
+            border-radius: 9px;
+            background: var(--exec-surface-subtle, rgba(148, 163, 184, 0.06));
+            border: 1px solid var(--exec-divider, transparent);
+            transition: border-color 0.15s ease, background 0.15s ease;
         }
 
         .dv-note-row:focus-within {
-            border-color: var(--accent-blue, #38bdf8);
+            border-color: var(--exec-accent, var(--accent-blue));
+            background: var(--exec-search-focus-bg, var(--exec-surface));
+        }
+
+        .dv-note-icon {
+            font-size: 0.76rem;
+            opacity: 0.72;
+            flex-shrink: 0;
         }
 
         .dv-note-input {
             width: 100%;
+            min-width: 0;
             background: transparent !important;
             border: none !important;
             box-shadow: none !important;
-            color: var(--text-main, #f8fafc) !important;
+            color: var(--exec-text-strong, var(--text-main)) !important;
             font-size: 0.79rem !important;
-            padding: 2px 0 !important;
+            padding: 1px 0 !important;
             font-family: inherit;
             outline: none;
         }
 
         .dv-note-input::placeholder {
-            color: var(--text-muted, #94a3b8);
+            color: var(--exec-text-muted, var(--text-muted));
         }
 
         .dv-entry-footer {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            flex-wrap: wrap;
             gap: 8px;
-            padding-top: 8px;
-            border-top: 1px solid var(--divider-color, rgba(148, 163, 184, 0.12));
+            padding-top: 9px;
+            border-top: 1px solid var(--exec-divider, var(--divider-color));
+        }
+
+        .dv-mastery-btn {
+            height: 31px;
+            padding: 0 11px;
+            border-radius: 8px;
+            font-family: inherit;
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
+            border: 1px solid rgba(16, 185, 129, 0.36);
+            background: rgba(16, 185, 129, 0.14);
+            color: #6ee7b7;
+            transition: background 0.16s ease, transform 0.14s ease, border-color 0.16s ease;
+        }
+
+        .dv-mastery-btn:hover {
+            background: rgba(16, 185, 129, 0.24);
+            transform: translateY(-1px);
+        }
+
+        .dv-mastery-btn.is-reopen {
+            border-color: var(--exec-border, var(--card-border));
+            background: var(--exec-control-bg, var(--surface-secondary));
+            color: var(--exec-text-body, var(--text-main));
+        }
+
+        .dv-mastery-btn.is-reopen:hover {
+            border-color: var(--exec-accent, var(--accent-blue));
+            background: var(--exec-control-hover-bg, var(--exec-surface-hover));
         }
 
         .dv-entry-tools {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            gap: 4px;
+            gap: 5px;
+            margin-left: auto;
         }
 
         .dv-icon-btn {
-            background: transparent;
-            border: 1px solid transparent;
-            color: var(--text-muted, #94a3b8);
-            cursor: pointer;
-            font-size: 0.78rem;
+            height: 31px;
+            padding: 0 9px;
+            border-radius: 8px;
+            background: var(--exec-control-bg, transparent);
+            border: 1px solid var(--exec-border, transparent);
+            color: var(--exec-text-muted, var(--text-muted));
+            font-family: inherit;
+            font-size: 0.74rem;
             font-weight: 700;
-            padding: 4px 8px;
-            border-radius: 7px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            white-space: nowrap;
             transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
         }
 
         .dv-icon-btn:hover {
-            background: rgba(56, 189, 248, 0.14);
-            color: var(--text-main, #f8fafc);
-            border-color: rgba(56, 189, 248, 0.3);
+            background: var(--exec-control-hover-bg, rgba(56, 189, 248, 0.14));
+            color: var(--exec-text-strong, var(--text-main));
+            border-color: var(--exec-border-hover, rgba(56, 189, 248, 0.34));
+        }
+
+        .dv-icon-btn.is-danger {
+            width: 31px;
+            padding: 0;
+            justify-content: center;
         }
 
         .dv-icon-btn.is-danger:hover {
             background: rgba(239, 68, 68, 0.16);
             color: #f87171;
-            border-color: rgba(239, 68, 68, 0.35);
+            border-color: rgba(239, 68, 68, 0.36);
         }
 
-        /* Suchergebnis-Kopfzeile */
+        /* --- 14.7 SUCHERGEBNISSE & LEERZUSTÄNDE --- */
         .dv-search-banner {
             display: flex;
             align-items: center;
@@ -7551,73 +7973,82 @@ function ensureDepotVaultV2Styles() {
             gap: 10px;
             padding: 10px 14px;
             border-radius: 12px;
-            background: rgba(56, 189, 248, 0.1);
-            border: 1px solid rgba(56, 189, 248, 0.3);
+            background: color-mix(in srgb, var(--exec-accent, #38bdf8) 10%, var(--exec-surface-subtle, transparent));
+            border: 1px solid color-mix(in srgb, var(--exec-accent, #38bdf8) 32%, transparent);
             margin-bottom: 16px;
             font-size: 0.82rem;
-            color: var(--text-main, #f8fafc);
+            color: var(--exec-text-strong, var(--text-main));
+        }
+
+        .dv-search-group {
+            margin-bottom: 20px;
         }
 
         .dv-search-group-hdr {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 8px;
-            margin: 14px 0 10px 0;
-            padding: 6px 10px;
-            border-radius: 9px;
-            background: var(--surface-secondary, rgba(15, 23, 42, 0.5));
-            border-left: 3px solid var(--dv-accent, #38bdf8);
+            gap: 10px;
+            margin: 0 0 10px 0;
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: var(--exec-surface-subtle, var(--surface-secondary));
+            border: 1px solid var(--exec-border, var(--card-border));
+            border-left: 3.5px solid var(--dv-accent, #38bdf8);
             cursor: pointer;
             font-size: 0.82rem;
             font-weight: 800;
-            color: var(--text-main, #f8fafc);
+            color: var(--exec-text-strong, var(--text-main));
+            transition: border-color 0.15s ease, background 0.15s ease;
+        }
+
+        .dv-search-group-hdr:hover {
+            background: var(--exec-surface-hover, var(--exec-surface));
+            border-color: var(--dv-accent, #38bdf8);
+        }
+
+        .dv-search-group-meta {
+            font-size: 0.73rem;
+            font-weight: 700;
+            color: var(--exec-text-muted, var(--text-muted));
+            white-space: nowrap;
         }
 
         .dv-empty-card {
             text-align: center;
-            padding: 42px 20px;
-            border-radius: 16px;
-            background: var(--surface-secondary, rgba(15, 23, 42, 0.42));
-            border: 1.5px dashed var(--card-border, rgba(148, 163, 184, 0.25));
-            color: var(--text-muted, #94a3b8);
+            padding: 40px 22px;
+            border-radius: 15px;
+            background: var(--exec-surface-subtle, var(--surface-secondary));
+            border: 1.5px dashed var(--exec-border, var(--card-border));
+            color: var(--exec-text-muted, var(--text-muted));
         }
 
-        /* Light-Mode Harmonisierung (Clinical Daylight & Tropical) */
-        html[data-theme="daylight"] #depot-view .depot-header-row,
-        html[data-theme="tropical"] #depot-view .depot-header-row {
-            background: linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, var(--surface-primary, #ffffff) 100%) !important;
-            border-color: var(--card-border) !important;
+        .dv-empty-icon {
+            font-size: 1.9rem;
+            line-height: 1;
+            margin-bottom: 10px;
         }
 
-        html[data-theme="daylight"] .dv-folder-card,
-        html[data-theme="tropical"] .dv-folder-card,
-        html[data-theme="daylight"] .dv-entry-card,
-        html[data-theme="tropical"] .dv-entry-card,
-        html[data-theme="daylight"] .dv-back-folders-btn,
-        html[data-theme="tropical"] .dv-back-folders-btn {
-            background: var(--surface-primary, #ffffff) !important;
-            border-color: var(--card-border) !important;
-            color: var(--text-main) !important;
-            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+        .dv-empty-title {
+            font-size: 0.98rem;
+            font-weight: 800;
+            color: var(--exec-text-strong, var(--text-main));
+            margin-bottom: 5px;
         }
 
-        html[data-theme="daylight"] .dv-folder-hero,
-        html[data-theme="tropical"] .dv-folder-hero {
-            background: linear-gradient(135deg, var(--dv-accent-soft, rgba(2, 132, 199, 0.08)) 0%, var(--surface-primary, #ffffff) 75%) !important;
-            border-color: var(--card-border) !important;
+        .dv-empty-desc {
+            font-size: 0.83rem;
+            line-height: 1.55;
+            max-width: 52ch;
+            margin: 0 auto 14px;
+            color: var(--exec-text-muted, var(--text-muted));
         }
 
-        html[data-theme="daylight"] .dv-folder-preview,
-        html[data-theme="tropical"] .dv-folder-preview,
-        html[data-theme="daylight"] .dv-entry-quote,
-        html[data-theme="tropical"] .dv-entry-quote,
-        html[data-theme="daylight"] .dv-empty-card,
-        html[data-theme="tropical"] .dv-empty-card {
-            background: var(--surface-secondary, #f8fafc) !important;
-            color: var(--text-main) !important;
+        .dv-empty-desc.is-last {
+            margin-bottom: 0;
         }
 
+        /* --- 14.8 LIGHT-MODE KONTRAST-FEINSCHLIFF (DAYLIGHT & TROPICAL) --- */
         html[data-theme="daylight"] .dv-status-chip.is-open,
         html[data-theme="tropical"] .dv-status-chip.is-open {
             background: #fef3c7 !important;
@@ -7632,9 +8063,33 @@ function ensureDepotVaultV2Styles() {
             border-color: #6ee7b7 !important;
         }
 
-        html[data-theme="daylight"] .dv-folder-quiz-mini-btn,
-        html[data-theme="tropical"] .dv-folder-quiz-mini-btn {
-            color: var(--text-main) !important;
+        html[data-theme="daylight"] .dv-mastery-btn:not(.is-reopen),
+        html[data-theme="tropical"] .dv-mastery-btn:not(.is-reopen) {
+            background: #ecfdf5 !important;
+            color: #065f46 !important;
+            border-color: #6ee7b7 !important;
+        }
+
+        html[data-theme="daylight"] .dv-mastery-btn:not(.is-reopen):hover,
+        html[data-theme="tropical"] .dv-mastery-btn:not(.is-reopen):hover {
+            background: #d1fae5 !important;
+        }
+
+        html[data-theme="daylight"] .dv-icon-btn.is-danger:hover,
+        html[data-theme="tropical"] .dv-icon-btn.is-danger:hover {
+            background: #fee2e2 !important;
+            color: #b91c1c !important;
+            border-color: #fca5a5 !important;
+        }
+
+        html[data-theme="daylight"] #depot-view .depot-stat-pill.open strong,
+        html[data-theme="tropical"] #depot-view .depot-stat-pill.open strong {
+            color: #b45309 !important;
+        }
+
+        html[data-theme="daylight"] #depot-view .depot-stat-pill.mastered strong,
+        html[data-theme="tropical"] #depot-view .depot-stat-pill.mastered strong {
+            color: #047857 !important;
         }
 
         @keyframes dvFadeUp {
@@ -7642,13 +8097,101 @@ function ensureDepotVaultV2Styles() {
             to   { opacity: 1; transform: translateY(0); }
         }
 
-        @media screen and (max-width: 680px) {
+        /* --- 14.9 RESPONSIVE FEINSCHLIFF (TABLET & SMARTPHONE) --- */
+        @media screen and (max-width: 768px) {
+            #depot-view.panel {
+                padding: 14px 12px !important;
+                border-radius: 14px !important;
+            }
+
+            #depot-view .depot-header-row {
+                padding: 14px !important;
+                gap: 12px !important;
+            }
+
+            #depot-view .depot-header-row > div:last-child {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            #depot-view .depot-stats-pills {
+                flex: 1 1 auto;
+            }
+
+            #depot-view .depot-stat-pill {
+                flex: 1 1 0;
+                justify-content: center;
+            }
+
+            #depot-view #btn-generate-depot-quiz {
+                width: 100%;
+            }
+
+            #depot-view .depot-toolbar {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                gap: 10px !important;
+            }
+
+            #depot-view .depot-toolbar .segmented-control {
+                display: grid !important;
+                grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+                width: 100% !important;
+            }
+
+            #depot-view .depot-toolbar .segmented-btn {
+                padding: 0 6px !important;
+                font-size: 0.74rem !important;
+            }
+
+            #depot-view .depot-search-wrap {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                flex: 1 1 auto !important;
+                width: 100% !important;
+            }
+
+            #depot-view .depot-select,
+            #depot-view .depot-search-wrap .depot-search-input {
+                width: 100% !important;
+                max-width: 100% !important;
+                flex: 0 0 auto !important;
+            }
+
             .dv-folders-grid,
             .dv-cards-grid {
                 grid-template-columns: 1fr !important;
+                gap: 12px !important;
             }
+
+            .dv-folder-title {
+                min-height: 0;
+            }
+
             .dv-folder-hero {
-                padding: 14px 14px;
+                padding: 15px 14px;
+            }
+
+            .dv-folder-hero-actions {
+                width: 100%;
+            }
+
+            .dv-folder-hero-actions .action-btn {
+                flex: 1 1 auto;
+                justify-content: center;
+            }
+        }
+
+        @media screen and (max-width: 480px) {
+            #depot-view .depot-quick-add {
+                flex-direction: column !important;
+                align-items: stretch !important;
+                padding: 10px !important;
+                gap: 8px !important;
+            }
+
+            #depot-view .depot-quick-add > button {
+                width: 100% !important;
             }
         }
     `;
@@ -7677,7 +8220,7 @@ function getDepotTopicVisualMeta(categoryName) {
         return make('💊', '#10b981', 'rgba(16, 185, 129, 0.14)', 'rgba(16, 185, 129, 0.36)');
     }
     if (lower.includes('pneumo') || lower.includes('lunge') || lower.includes('intensiv') || lower.includes('notfall') || lower.includes('thorax')) {
-        return make('🫁', '#22d3ee', 'rgba(34, 211, 238, 0.14)', 'rgba(34, 211, 238, 0.36)');
+        return make('🫁', '#06b6d4', 'rgba(6, 182, 212, 0.14)', 'rgba(6, 182, 212, 0.36)');
     }
     if (lower.includes('hämato') || lower.includes('onko') || lower.includes('tumor') || lower.includes('lymphom') || lower.includes('leukäm')) {
         return make('🔬', '#f59e0b', 'rgba(245, 158, 11, 0.14)', 'rgba(245, 158, 11, 0.36)');
@@ -7698,6 +8241,16 @@ function getDepotTopicVisualMeta(categoryName) {
         return make('🧠', '#38bdf8', 'rgba(56, 189, 248, 0.14)', 'rgba(56, 189, 248, 0.36)');
     }
     return make('📁', '#3b82f6', 'rgba(59, 130, 246, 0.14)', 'rgba(59, 130, 246, 0.36)');
+}
+
+function formatDepotQuoteHtml(rawText, searchQuery = '') {
+    const cleaned = String(rawText || '')
+        .trim()
+        .replace(/^[„"«»']+/, '')
+        .replace(/[“"«»']+$/, '')
+        .trim();
+    if (!cleaned) return '';
+    return searchQuery ? highlightSearchTerm(cleaned, searchQuery) : escapeDepotHtml(cleaned);
 }
 
 function getLocalDepot() {
@@ -8172,16 +8725,14 @@ function buildDepotEntryCardHtml(item, searchQuery = '', registeredCaseIds = nul
         registeredCaseIds.has(item.case_id)
     );
 
-    const quoteHtml = searchQuery
-        ? highlightSearchTerm(item.highlighted_text || '', searchQuery)
-        : escapeDepotHtml(item.highlighted_text || '');
+    const quoteHtml = formatDepotQuoteHtml(item.highlighted_text || '', searchQuery);
     const cueHtml = item.cue_context
         ? (searchQuery ? highlightSearchTerm(item.cue_context, searchQuery) : escapeDepotHtml(item.cue_context))
         : '';
 
     return `
         <article class="dv-entry-card ${item.is_mastered ? 'is-mastered' : ''}">
-            <div>
+            <div class="dv-entry-body">
                 <div class="dv-entry-top">
                     ${canOpenCase ? `
                         <button type="button"
@@ -8204,9 +8755,9 @@ function buildDepotEntryCardHtml(item, searchQuery = '', registeredCaseIds = nul
                 <div class="dv-entry-quote">„${quoteHtml}“</div>
             </div>
 
-            <div style="display:flex; flex-direction:column; gap:8px;">
+            <div class="dv-entry-bottom">
                 <div class="dv-note-row">
-                    <span style="font-size:0.76rem; opacity:0.75;" aria-hidden="true">✏️</span>
+                    <span class="dv-note-icon" aria-hidden="true">✏️</span>
                     <input type="text"
                            class="dv-note-input"
                            placeholder="Eigene Eselsbrücke oder Notiz ergänzen..."
@@ -8215,15 +8766,17 @@ function buildDepotEntryCardHtml(item, searchQuery = '', registeredCaseIds = nul
                 </div>
 
                 <div class="dv-entry-footer">
-                    <button type="button" class="depot-toggle-btn" onclick="toggleDepotItemMastered('${safeIdJs}')">
-                        ${item.is_mastered ? '↺ Wieder öffnen' : '✓ Als gelernt abhaken'}
+                    <button type="button"
+                            class="dv-mastery-btn ${item.is_mastered ? 'is-reopen' : ''}"
+                            onclick="toggleDepotItemMastered('${safeIdJs}')">
+                        ${item.is_mastered ? '↺ Wieder öffnen' : '✓ Gelernt'}
                     </button>
                     <div class="dv-entry-tools">
                         <button type="button"
                                 class="dv-icon-btn"
                                 onclick="window.moveDepotItemToFolder('${safeIdJs}')"
                                 title="In anderen Themen-Ordner verschieben">
-                            📁 Verschieben
+                            📁 Ordner
                         </button>
                         <button type="button"
                                 class="dv-icon-btn is-danger"
@@ -8300,7 +8853,7 @@ function renderDepotView() {
     // Dropdown mit allen Themengebieten synchronisieren
     if (categorySelect) {
         const sortedCatNames = Array.from(folderMap.keys()).sort((a, b) => a.localeCompare(b, 'de'));
-        categorySelect.innerHTML = `<option value="ALL">📁 Alle Themengebiete (${sortedCatNames.length} Ordner)</option>` +
+        categorySelect.innerHTML = `<option value="ALL">📁 Alle Themengebiete (${sortedCatNames.length})</option>` +
             sortedCatNames.map(cat => {
                 const f = folderMap.get(cat);
                 return `<option value="${escapeDepotHtml(cat)}">${escapeDepotHtml(f.meta.icon + ' ' + f.parsedLabel.title)} (${f.items.length})</option>`;
@@ -8312,7 +8865,7 @@ function renderDepotView() {
     // Quick-Add-Placeholder kontextsensitiv anpassen
     if (manualInput) {
         manualInput.placeholder = activeDepotFolder
-            ? `Neue Notiz direkt in „${(folderMap.get(activeDepotFolder)?.parsedLabel?.title || activeDepotFolder)}“ speichern...`
+            ? `Neue Notiz direkt in „${folderMap.get(activeDepotFolder)?.parsedLabel?.title || activeDepotFolder}“ speichern...`
             : 'Eigene klinische Eselsbrücke oder Lernlücke schnell notieren...';
     }
 
@@ -8348,9 +8901,9 @@ function renderDepotView() {
         if (hits.length === 0) {
             container.innerHTML = `
                 <div class="dv-empty-card">
-                    <div style="font-size:1.7rem; margin-bottom:8px;">🔍</div>
-                    <div style="font-weight:800; color:var(--text-main); margin-bottom:4px;">Keine Treffer für „${escapeDepotHtml(rawQuery)}“</div>
-                    <div style="font-size:0.82rem; margin-bottom:14px;">Prüfe den Status-Filter oben oder suche nach einem anderen Stichwort.</div>
+                    <div class="dv-empty-icon">🔍</div>
+                    <div class="dv-empty-title">Keine Treffer für „${escapeDepotHtml(rawQuery)}“</div>
+                    <div class="dv-empty-desc">Prüfe den Status-Filter oben oder suche nach einem anderen Stichwort.</div>
                     <button type="button" class="action-btn secondary btn-sm" onclick="window.clearDepotSearchQuery()">Suche zurücksetzen</button>
                 </div>
             `;
@@ -8366,15 +8919,16 @@ function renderDepotView() {
 
         const groupsHtml = Array.from(hitsByFolder.entries()).map(([cat, list]) => {
             const meta = getDepotTopicVisualMeta(cat);
+            const parsedCat = typeof formatClinicalFolderLabel === 'function' ? formatClinicalFolderLabel(cat) : { code: null, title: cat };
             const safeCatJs = escapeJsAttr(cat);
             return `
-                <div style="margin-bottom:18px;">
+                <div class="dv-search-group">
                     <div class="dv-search-group-hdr"
                          style="--dv-accent:${meta.color};"
                          onclick="window.openDepotFolder('${safeCatJs}')"
                          title="Ordner „${escapeDepotHtml(cat)}“ öffnen">
-                        <span>${meta.icon} ${escapeDepotHtml(cat)}</span>
-                        <span style="font-size:0.74rem; color:var(--text-muted);">${list.length} Treffer · Ordner öffnen →</span>
+                        <span>${meta.icon} ${escapeDepotHtml(parsedCat.title)}</span>
+                        <span class="dv-search-group-meta">${list.length} Treffer · Ordner öffnen →</span>
                     </div>
                     <div class="dv-cards-grid">
                         ${list.map(item => buildDepotEntryCardHtml(item, rawQuery, registeredCaseIds)).join('')}
@@ -8385,7 +8939,7 @@ function renderDepotView() {
 
         container.innerHTML = `
             <div class="dv-search-banner">
-                <span>🔍 <strong>${hits.length}</strong> ${hits.length === 1 ? 'Treffer' : 'Treffer'} in <strong>${hitsByFolder.size}</strong> ${hitsByFolder.size === 1 ? 'Themengebiet' : 'Themengebieten'} für „${escapeDepotHtml(rawQuery)}“</span>
+                <span>🔍 <strong>${hits.length}</strong> Treffer in <strong>${hitsByFolder.size}</strong> ${hitsByFolder.size === 1 ? 'Themengebiet' : 'Themengebieten'} für „${escapeDepotHtml(rawQuery)}“</span>
                 <button type="button" class="ghost-tool-btn" onclick="window.clearDepotSearchQuery()">✕ Suche schließen</button>
             </div>
             ${groupsHtml}
@@ -8406,13 +8960,13 @@ function renderDepotView() {
         const cardsAreaHtml = visibleItems.length === 0
             ? `
                 <div class="dv-empty-card">
-                    <div style="font-size:1.7rem; margin-bottom:8px;">${currentDepotFilter === 'open' ? '🎉' : '📂'}</div>
-                    <div style="font-weight:800; color:var(--text-main); margin-bottom:4px;">
+                    <div class="dv-empty-icon">${currentDepotFilter === 'open' ? '🎉' : '📂'}</div>
+                    <div class="dv-empty-title">
                         ${currentDepotFilter === 'open'
                             ? 'Alle Lernlücken in diesem Themengebiet gemeistert!'
                             : 'Keine Einträge für diesen Status-Filter in diesem Ordner.'}
                     </div>
-                    <div style="font-size:0.82rem; margin-bottom:14px;">
+                    <div class="dv-empty-desc">
                         Wechsle oben auf „Alle“ oder „Gemeistert“, um alle ${total} Einträge dieses Ordners anzusehen.
                     </div>
                     <button type="button" class="action-btn secondary btn-sm" onclick="setDepotFilter('all')">Alle ${total} Einträge anzeigen</button>
@@ -8441,19 +8995,19 @@ function renderDepotView() {
             <div class="dv-folder-hero" style="--dv-accent:${folder.meta.color}; --dv-accent-soft:${folder.meta.soft}; --dv-accent-border:${folder.meta.border};">
                 <div class="dv-folder-hero-left">
                     <div class="dv-folder-hero-icon">${folder.meta.icon}</div>
-                    <div style="min-width:0; flex:1;">
-                        ${folder.parsedLabel.code ? `<span class="dv-code-pill">${escapeDepotHtml(folder.parsedLabel.code)}</span>` : ''}
-                        <h3 class="dv-folder-hero-title">${escapeDepotHtml(folder.parsedLabel.title)}</h3>
+                    <div class="dv-folder-hero-content">
+                        <div class="dv-folder-hero-title-row">
+                            <h3 class="dv-folder-hero-title">${escapeDepotHtml(folder.parsedLabel.title)}</h3>
+                            ${folder.parsedLabel.code ? `<span class="dv-code-pill">${escapeDepotHtml(folder.parsedLabel.code)}</span>` : ''}
+                        </div>
                         <div class="dv-folder-hero-meta">
                             <span>📌 ${total} ${total === 1 ? 'Eintrag' : 'Einträge'}</span>
                             <span>·</span>
-                            <span style="color:${folder.openCount > 0 ? 'var(--warning, #f59e0b)' : 'var(--color-symptom, #10b981)'};">
-                                ${folder.openCount} offen
-                            </span>
+                            <span class="${folder.openCount > 0 ? 'dv-hero-stat-open' : 'dv-hero-stat-done'}">${folder.openCount} offen</span>
                             <span>·</span>
-                            <span style="color:var(--color-symptom, #10b981);">${folder.masteredCount} gemeistert (${pct}%)</span>
+                            <span class="dv-hero-stat-done">${folder.masteredCount} gemeistert (${pct}%)</span>
                         </div>
-                        <div class="dv-folder-progress-track" style="margin-top:8px; max-width:340px;">
+                        <div class="dv-folder-progress-track dv-hero-progress">
                             <div class="dv-folder-progress-fill" style="width:${pct}%;"></div>
                         </div>
                     </div>
@@ -8481,11 +9035,9 @@ function renderDepotView() {
     if (allItems.length === 0) {
         container.innerHTML = `
             <div class="dv-empty-card">
-                <div style="font-size:2rem; margin-bottom:10px;">🗂️</div>
-                <div style="font-weight:800; color:var(--text-main); font-size:1rem; margin-bottom:6px;">
-                    Dein Lern-Depot ist noch leer
-                </div>
-                <div style="font-size:0.84rem; max-width:52ch; margin:0 auto; line-height:1.55;">
+                <div class="dv-empty-icon">🗂️</div>
+                <div class="dv-empty-title">Dein Lern-Depot ist noch leer</div>
+                <div class="dv-empty-desc is-last">
                     Markiere in der <strong>„🧭 Übersicht“</strong> eines Falls beliebige Textstellen, speichere Audit-Synthesen oder Duell-Fragen – sie werden hier automatisch nach <strong>Themengebieten in Ordnern</strong> einsortiert.
                 </div>
             </div>
@@ -8503,13 +9055,13 @@ function renderDepotView() {
     if (visibleFolders.length === 0) {
         container.innerHTML = `
             <div class="dv-empty-card">
-                <div style="font-size:2rem; margin-bottom:8px;">${currentDepotFilter === 'open' ? '🏆' : '📂'}</div>
-                <div style="font-weight:800; color:var(--text-main); font-size:0.98rem; margin-bottom:6px;">
+                <div class="dv-empty-icon">${currentDepotFilter === 'open' ? '🏆' : '📂'}</div>
+                <div class="dv-empty-title">
                     ${currentDepotFilter === 'open'
                         ? 'Stark! Alle gespeicherten Lernlücken sind aktuell gemeistert.'
                         : 'Noch keine gemeisterten Einträge in dieser Ansicht.'}
                 </div>
-                <div style="font-size:0.82rem; margin-bottom:14px;">
+                <div class="dv-empty-desc">
                     Du hast insgesamt ${allItems.length} Einträge in ${folderMap.size} Themengebiet-Ordnern gespeichert.
                 </div>
                 <button type="button" class="action-btn secondary btn-sm" onclick="setDepotFilter('all')">
@@ -8572,42 +9124,42 @@ function renderDepotView() {
                     <div class="dv-folder-top">
                         <div class="dv-folder-icon-badge">${f.meta.icon}</div>
                         <div class="dv-folder-badges">
+                            ${f.parsedLabel.code ? `<span class="dv-code-pill">${escapeDepotHtml(f.parsedLabel.code)}</span>` : ''}
                             ${f.openCount > 0
                                 ? `<span class="dv-status-chip is-open">● ${f.openCount} offen</span>`
-                                : `<span class="dv-status-chip is-done">✓ Alles sitzt</span>`
+                                : `<span class="dv-status-chip is-done">✓ Sitzt</span>`
                             }
                         </div>
                     </div>
 
-                    <div class="dv-folder-title-wrap">
-                        ${f.parsedLabel.code ? `<span class="dv-code-pill">${escapeDepotHtml(f.parsedLabel.code)}</span>` : ''}
-                        <h3 class="dv-folder-title">${escapeDepotHtml(f.parsedLabel.title)}</h3>
-                    </div>
+                    <h3 class="dv-folder-title">${escapeDepotHtml(f.parsedLabel.title)}</h3>
 
                     ${previewText ? `<div class="dv-folder-preview">${escapeDepotHtml(previewText)}</div>` : ''}
 
-                    <div class="dv-folder-progress-wrap">
-                        <div class="dv-folder-progress-meta">
-                            <span>${f.masteredCount} / ${total} gemeistert</span>
-                            <span style="font-family:'JetBrains Mono', monospace;">${pct}%</span>
+                    <div class="dv-folder-bottom">
+                        <div class="dv-folder-progress-wrap">
+                            <div class="dv-folder-progress-meta">
+                                <span>${f.masteredCount} / ${total} gemeistert</span>
+                                <span class="dv-progress-pct">${pct}%</span>
+                            </div>
+                            <div class="dv-folder-progress-track">
+                                <div class="dv-folder-progress-fill" style="width:${pct}%;"></div>
+                            </div>
                         </div>
-                        <div class="dv-folder-progress-track">
-                            <div class="dv-folder-progress-fill" style="width:${pct}%;"></div>
-                        </div>
-                    </div>
 
-                    <div class="dv-folder-footer">
-                        <span class="dv-folder-open-cta">
-                            Ordner öffnen (${f.matchingItems.length}) →
-                        </span>
-                        ${f.openCount > 0 ? `
-                            <button type="button"
-                                    class="dv-folder-quiz-mini-btn"
-                                    onclick="event.stopPropagation(); generateDepotQuizWithAI('${safeFolderJs}')"
-                                    title="KI-Prüfung direkt für dieses Themengebiet starten">
-                                ✨ Quiz
-                            </button>
-                        ` : ''}
+                        <div class="dv-folder-footer">
+                            <span class="dv-folder-open-cta">
+                                Ordner öffnen (${f.matchingItems.length}) →
+                            </span>
+                            ${f.openCount > 0 ? `
+                                <button type="button"
+                                        class="dv-folder-quiz-mini-btn"
+                                        onclick="event.stopPropagation(); generateDepotQuizWithAI('${safeFolderJs}')"
+                                        title="KI-Prüfung direkt für dieses Themengebiet starten">
+                                    ✨ Quiz
+                                </button>
+                            ` : ''}
+                        </div>
                     </div>
                 </div>
             `;
@@ -8616,12 +9168,12 @@ function renderDepotView() {
         return `
             <section class="dv-super-section">
                 ${showSuperHeaders ? `
-                    <div class="dv-super-heading">
+                    <div class="dv-super-heading" style="--dv-accent:${accentColor};">
                         <div class="dv-super-heading-left">
-                            <span class="dv-super-dot" style="background:${accentColor};"></span>
+                            <span class="dv-super-dot"></span>
                             <span>${escapeDepotHtml(superTitle)}</span>
                         </div>
-                        <span class="dv-super-count">${folders.length} ${folders.length === 1 ? 'Ordner' : 'Ordner'} · ${totalMatchingInSuper} ${totalMatchingInSuper === 1 ? 'Eintrag' : 'Einträge'}</span>
+                        <span class="dv-super-count">${folders.length} Ordner · ${totalMatchingInSuper} ${totalMatchingInSuper === 1 ? 'Eintrag' : 'Einträge'}</span>
                     </div>
                 ` : ''}
                 <div class="dv-folders-grid">
@@ -8674,8 +9226,8 @@ async function generateDepotQuizWithAI(forcedCategory = null) {
     if (subtitle) subtitle.textContent = `Analysiere ${sampledItems.length} offene Lernlücken${scopeLabel} und konstruiere klinische Prüfungsfragen...`;
 
     body.innerHTML = `
-        <div class="skeleton" style="height: 110px; width: 100%;"></div>
-        <div class="skeleton" style="height: 110px; width: 100%;"></div>
+        <div class="skeleton dv-skeleton-card"></div>
+        <div class="skeleton dv-skeleton-card"></div>
     `;
 
     const notesContext = sampledItems.map((item) =>
@@ -8807,14 +9359,14 @@ function evaluateDepotQuizAnswer(qIdx, selectedOptIdx) {
         const safeDepotIdJs = escapeJsAttr(q.source_depot_id || '');
         fbEl.style.display = 'block';
         fbEl.innerHTML = `
-            <div style="font-weight: 700; color: ${isCorrect ? 'var(--color-symptom)' : 'var(--color-risk)'}; margin-bottom: 4px;">
+            <div class="dv-quiz-verdict ${isCorrect ? 'is-correct' : 'is-wrong'}">
                 ${isCorrect ? '✓ Exakt richtig deduziert!' : '✕ Nicht ganz – hier ist der klinische Hintergrund:'}
             </div>
             <div>${escapeHtml(q.explanation || '')}</div>
             ${q.source_depot_id ? `
                 <div class="depot-mastery-prompt">
-                    <span style="font-size: 0.76rem; color: var(--text-dim);">Sitzt dieses Konzept jetzt sicher?</span>
-                    <button type="button" class="depot-toggle-btn" onclick="markDepotMasteredFromQuiz('${safeDepotIdJs}', this)">
+                    <span class="dv-mastery-prompt-label">Sitzt dieses Konzept jetzt sicher?</span>
+                    <button type="button" class="dv-mastery-btn" onclick="markDepotMasteredFromQuiz('${safeDepotIdJs}', this)">
                         ✓ Im Depot als gelernt abhaken
                     </button>
                 </div>
@@ -10008,6 +10560,8 @@ const EditorialScrollEngine = (() => {
             '.case-card',
             '.specialty-card',
             '.depot-card',
+            '.dv-folder-card',
+            '.dv-entry-card',
             '.cascade-disease-container',
             '.sr-topic-group'
         ].join(', ');
@@ -14254,7 +14808,7 @@ const SidebarCollapseEngine = (() => {
 
 SidebarCollapseEngine.init();
 // ==========================================================================
-// 26. EXECUTIVE UI ENGINE V8.1 (5-THEME NEURAL-DNA HERO, GLOWING RING & SHELL)
+// 28. EXECUTIVE UI ENGINE V8.1 (5-THEME NEURAL-DNA HERO, GLOWING RING & SHELL)
 // ==========================================================================
 const ExecutiveUIEngine = (() => {
     const THEME_SVG_PALETTES = {
@@ -14532,7 +15086,7 @@ const ExecutiveUIEngine = (() => {
 
 ExecutiveUIEngine.init();
 // ==========================================================================
-// 28. MOBILE PARITY ENGINE V1.0 (TOUCH-SAFE NAV, SWIPE-TO-CLOSE & DRAG GUARD)
+// 29. MOBILE PARITY ENGINE V1.0 (TOUCH-SAFE NAV, SWIPE-TO-CLOSE & DRAG GUARD)
 // ==========================================================================
 const MobileParityEngine = (() => {
     const isTouchViewport = () =>
