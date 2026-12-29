@@ -29,7 +29,7 @@
    24. RADIOPAEDIA BILD-TRESOR & QUICK-ACCESS ENGINE
    25. INTERAKTIVER FACHBEGRIFF-TOOLTIP-POPOVER
    26. SOURCE COMPLETENESS AUDITOR & KI-LÜCKEN-NACHGENERATOR
-   27. LEFT SIDEBAR FULL-COLLAPSE ENGINE
+   27. DUAL SIDEBAR COLLAPSE & FULL-BLEED CENTER WORKSPACE ENGINE (V2.1)
    28. EXECUTIVE UI ENGINE V8.1 (5-THEME NEURAL-DNA HERO, GLOWING RING & SHELL)
    29. MOBILE PARITY ENGINE V1.0 (TOUCH-SAFE NAV, SWIPE-TO-CLOSE & DRAG GUARD)
    ========================================================================== */
@@ -1386,20 +1386,44 @@ function ensureMobileResponsiveStyles() {
         @media (max-width: 1024px) {
             html {
                 --sidebar-width: 0px !important;
+                --right-sidebar-width: 0px !important;
+                height: auto !important;
+                min-height: 100% !important;
+                min-height: 100dvh !important;
+                overflow-y: auto !important;
+                overflow-x: hidden !important;
+                background-color: var(--exec-canvas, var(--surface-canvas, #060913)) !important;
             }
 
-            html, body {
+            body,
+            body.bento-app-shell {
                 width: 100% !important;
                 max-width: 100% !important;
+                height: auto !important;
                 min-height: 100vh !important;
                 min-height: 100dvh !important;
                 margin: 0 !important;
                 padding: 0 !important;
-                overflow-x: clip !important;
+                display: flex !important;
+                flex-direction: column !important;
+                overflow-y: visible !important;
+                overflow-x: hidden !important;
+                background-color: var(--exec-canvas, var(--surface-canvas, #060913)) !important;
+            }
+
+            /* Scroll-Lock NUR bei offenem Drawer oder Vollbild-Spielmodi (Solitaire / Klinik-Duell) */
+            html:has(body.mc-drawer-open),
+            html:has(body.mc-solitaire-game-active),
+            html:has(body.mc-duel-active),
+            body.mc-drawer-open,
+            body.mc-solitaire-game-active,
+            body.mc-duel-active {
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                overflow: hidden !important;
             }
 
             /* Mehrspaltige Desktop-Layouts komplett auf 1 volle Spalte umstellen */
-            body,
             .app-shell,
             .app-container,
             .app-layout,
@@ -1418,9 +1442,36 @@ function ensureMobileResponsiveStyles() {
                 margin-right: 0 !important;
             }
 
-            /* Haupt-Workspace & alle Views auf 100 % Breite ohne Desktop-Begrenzung */
-            main,
+            /* Haupt-Workspace füllt die gesamte mobile Ansicht nativ ohne Leerraum unten */
             .main-wrapper,
+            body.bento-app-shell .main-wrapper.bento-center-workspace {
+                position: relative !important;
+                top: auto !important;
+                right: auto !important;
+                bottom: auto !important;
+                left: auto !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
+                height: auto !important;
+                min-height: 100dvh !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                flex: 1 0 auto !important;
+                display: flex !important;
+                flex-direction: column !important;
+                overflow: visible !important;
+            }
+
+            body.mc-solitaire-game-active .main-wrapper,
+            body.mc-duel-active .main-wrapper {
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                min-height: 0 !important;
+                overflow: hidden !important;
+            }
+
+            main,
             .bento-main,
             .bento-main-content,
             .bento-center-column,
@@ -1437,12 +1488,11 @@ function ensureMobileResponsiveStyles() {
                 min-width: 0 !important;
                 margin-left: 0 !important;
                 margin-right: 0 !important;
-                flex: 1 1 100% !important;
             }
 
-            .main-wrapper {
-                min-height: 100vh !important;
-                min-height: 100dvh !important;
+            .bento-center-workspace .content-body {
+                flex: 1 0 auto !important;
+                padding: 10px 10px calc(18px + env(safe-area-inset-bottom, 0px)) 10px !important;
             }
 
             /* Slide-out Drawer behalten eigene Breite trotz --sidebar-width: 0px */
@@ -1566,23 +1616,23 @@ function ensureMobileResponsiveStyles() {
                 font-size: 16px !important;
             }
 
-            /* Volle Breite & volle Höhe ohne verschenkte Außenränder */
+            /* Volle Breite & volle Höhe bis an alle Bildschirmkanten (kein leerer Balken unten) */
             .main-wrapper {
                 width: 100% !important;
                 max-width: 100% !important;
-                padding-top: env(safe-area-inset-top, 0px) !important;
-                padding-left: max(4px, env(safe-area-inset-left, 0px)) !important;
-                padding-right: max(4px, env(safe-area-inset-right, 0px)) !important;
-                padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
-                overflow-x: clip !important;
+                padding: 0 !important;
+                overflow: visible !important;
             }
 
-            .content-body,
+            .bento-center-workspace .content-body {
+                padding: 8px max(8px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)) !important;
+                margin: 0 !important;
+            }
+
             [id$="-view"],
             .player-mode-pane {
                 padding-left: 0 !important;
                 padding-right: 0 !important;
-                padding-top: 4px !important;
                 margin: 0 !important;
             }
 
@@ -5993,6 +6043,7 @@ window.loadCaseById = function(caseId, opts = {}) {
 
     const mainWrapper = document.querySelector('.main-wrapper');
     if (mainWrapper) mainWrapper.scrollTop = 0;
+    if (window.innerWidth <= 1024) window.scrollTo(0, 0);
 
     if (typeof window.checkFinalCompletion === 'function') {
         window.checkFinalCompletion();
@@ -10490,7 +10541,7 @@ const EditorialScrollEngine = (() => {
 
     function setupScrollListener() {
         let ticking = false;
-        mainScroller.addEventListener('scroll', () => {
+        const onScrollTick = () => {
             if (!ticking) {
                 window.requestAnimationFrame(() => {
                     updateScrollHUD();
@@ -10498,13 +10549,19 @@ const EditorialScrollEngine = (() => {
                 });
                 ticking = true;
             }
-        }, { passive: true });
+        };
+        mainScroller.addEventListener('scroll', onScrollTick, { passive: true });
+        window.addEventListener('scroll', onScrollTick, { passive: true });
     }
 
     function updateScrollHUD() {
-        if (!mainScroller) return;
-        const scrollTop = mainScroller.scrollTop;
-        const scrollHeight = mainScroller.scrollHeight - mainScroller.clientHeight;
+        const useWindowScroll = window.innerWidth <= 1024 || !mainScroller || mainScroller.scrollHeight <= mainScroller.clientHeight + 4;
+        const scrollTop = useWindowScroll
+            ? (window.scrollY || document.documentElement.scrollTop || 0)
+            : mainScroller.scrollTop;
+        const scrollHeight = useWindowScroll
+            ? (document.documentElement.scrollHeight - window.innerHeight)
+            : (mainScroller.scrollHeight - mainScroller.clientHeight);
         const pct = scrollHeight > 0 ? Math.min(100, Math.round((scrollTop / scrollHeight) * 100)) : 0;
 
         if (progressBar) progressBar.style.width = `${pct}%`;
@@ -10769,14 +10826,24 @@ window.toggleRightBentoPanel = function(forceState) {
         document.body.classList.toggle('mc-drawer-open', isNowOpen);
         if (overlay) overlay.classList.toggle('active', isNowOpen);
         if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
+        window.SidebarToggle?.syncRightButton?.();
         return;
     }
 
-    if (typeof forceState === 'boolean') {
-        document.body.classList.toggle('bento-right-collapsed', !forceState);
-    } else {
-        document.body.classList.toggle('bento-right-collapsed');
-    }
+    const nextCollapsed = typeof forceState === 'boolean'
+        ? !forceState
+        : !document.body.classList.contains('bento-right-collapsed');
+
+    document.body.classList.toggle('bento-right-collapsed', nextCollapsed);
+    try {
+        localStorage.setItem('medcheck_right_sidebar_hidden_v1', nextCollapsed ? '1' : '0');
+    } catch (_e) {}
+
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
+    window.SidebarToggle?.syncRightButton?.();
+    setTimeout(() => {
+        window.dispatchEvent(new Event('resize'));
+    }, 260);
 };
 
 window.startNextRecommendedCase = function() {
@@ -11046,7 +11113,10 @@ window.updateBentoDashboardWidgets = function() {
             origSwitchTab.apply(this, arguments);
             if (window.innerWidth > 1280) {
                 const isFocusView = (tab === 'player' || tab === 'mindmap' || tab === 'solitaire');
-                document.body.classList.toggle('bento-right-collapsed', isFocusView);
+                let userPrefHidden = false;
+                try { userPrefHidden = localStorage.getItem('medcheck_right_sidebar_hidden_v1') === '1'; } catch (_e) {}
+                document.body.classList.toggle('bento-right-collapsed', isFocusView || userPrefHidden);
+                window.SidebarToggle?.syncRightButton?.();
             }
             if (tab === 'dashboard') {
                 window.updateBentoDashboardWidgets();
@@ -14522,10 +14592,11 @@ window.SourceCompletenessAuditor = SourceCompletenessAuditor;
 SourceCompletenessAuditor.init();
 
 // ==========================================================================
-// 27. LEFT SIDEBAR COLLAPSE & FULL-BLEED CENTER WORKSPACE ENGINE (V2.0)
+// 27. DUAL SIDEBAR COLLAPSE & FULL-BLEED CENTER WORKSPACE ENGINE (V2.1)
 // ==========================================================================
 const SidebarCollapseEngine = (() => {
-    const STORAGE_KEY = 'medcheck_left_sidebar_hidden_v1';
+    const STORAGE_KEY_LEFT = 'medcheck_left_sidebar_hidden_v1';
+    const STORAGE_KEY_RIGHT = 'medcheck_right_sidebar_hidden_v1';
     const HIDDEN_CLASS = 'mc-left-sidebar-hidden';
 
     function findLeftSidebar() {
@@ -14539,17 +14610,55 @@ const SidebarCollapseEngine = (() => {
     }
 
     function injectStyles() {
-        if (document.getElementById('mc-left-sidebar-collapse-v2-css')) return;
-        const legacy = document.getElementById('mc-left-sidebar-collapse-css');
-        if (legacy) legacy.remove();
+        if (document.getElementById('mc-left-sidebar-collapse-v21-css')) return;
+        ['mc-left-sidebar-collapse-css', 'mc-left-sidebar-collapse-v2-css'].forEach(oldId => {
+            const el = document.getElementById(oldId);
+            if (el) el.remove();
+        });
 
         const style = document.createElement('style');
-        style.id = 'mc-left-sidebar-collapse-v2-css';
+        style.id = 'mc-left-sidebar-collapse-v21-css';
         style.textContent = `
             /* Alten schwebenden Rand-Pfeil dauerhaft entfernen */
             .mc-sidebar-edge-toggle,
             #mc-sidebar-edge-toggle {
                 display: none !important;
+            }
+
+            /* Alten Emoji-Statistik-Button in der Topbar durch das einheitliche Sidebar-Icon ersetzen */
+            .bento-topbar .user-hud > button[onclick*="toggleRightBentoPanel"]:not(#mc-right-sidebar-expand-btn) {
+                display: none !important;
+            }
+
+            /* Einheitlicher Stil für Einblend-Icons (Links & Rechts in der Topbar) */
+            .mc-expand-left-btn,
+            .mc-expand-right-btn {
+                width: 34px !important;
+                height: 34px !important;
+                min-width: 34px !important;
+                padding: 0 !important;
+                border-radius: var(--pro-radius-control, 8px) !important;
+                background: var(--exec-control-bg, var(--surface-subtle)) !important;
+                border: 1px solid var(--exec-border, var(--border-subtle)) !important;
+                color: var(--exec-text-body, var(--text-main)) !important;
+                align-items: center !important;
+                justify-content: center !important;
+                cursor: pointer !important;
+                flex-shrink: 0 !important;
+                transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease, transform 0.14s ease !important;
+            }
+
+            .mc-expand-left-btn:hover,
+            .mc-expand-right-btn:hover {
+                color: var(--exec-accent-soft, var(--primary-400, #38bdf8)) !important;
+                border-color: var(--exec-border-hover, var(--primary-400, #38bdf8)) !important;
+                background: var(--exec-control-hover-bg, var(--badge-primary-bg)) !important;
+            }
+
+            /* Rechter Button: Auf <= 1280px (Drawer-Modus) IMMER sichtbar rechts in der Topbar */
+            .mc-expand-right-btn {
+                display: inline-flex !important;
+                margin-left: 2px !important;
             }
 
             /* --- 1. DESKTOP (>= 1025px): MITTELBEREICH BÜNDIG BIS AN BEIDE SEITENLEISTEN --- */
@@ -14565,7 +14674,6 @@ const SidebarCollapseEngine = (() => {
                                 border-color 0.2s ease;
                 }
 
-                /* Mittlerer Workspace füllt exakt den Raum zwischen linker & rechter Sidebar */
                 body.bento-app-shell .main-wrapper.bento-center-workspace {
                     position: fixed !important;
                     top: 0 !important;
@@ -14582,7 +14690,6 @@ const SidebarCollapseEngine = (() => {
                                 right 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
                 }
 
-                /* Bei <= 1280px ist die rechte Sidebar eingeklappt -> rechts bündig bis zum Rand */
                 @media (max-width: 1280px) {
                     body.bento-app-shell .main-wrapper.bento-center-workspace {
                         right: 0 !important;
@@ -14593,11 +14700,16 @@ const SidebarCollapseEngine = (() => {
                     right: 0 !important;
                 }
 
+                body.bento-app-shell.bento-right-collapsed .bento-right-sidebar {
+                    transform: translateX(100%) !important;
+                    pointer-events: none !important;
+                    visibility: hidden !important;
+                }
+
                 body.bento-app-shell.${HIDDEN_CLASS} .main-wrapper.bento-center-workspace {
                     left: 0 !important;
                 }
 
-                /* Topbar & Content-Body ohne 1320px-Deckel vollflächig bis an die Ränder */
                 body.bento-app-shell .bento-center-workspace .bento-topbar {
                     width: 100% !important;
                     max-width: none !important;
@@ -14619,14 +14731,12 @@ const SidebarCollapseEngine = (() => {
                     max-width: none !important;
                 }
 
-                /* Keine Verzögerung während aktivem Drag-Resizing */
                 body.is-resizing sidebar,
                 body.is-resizing .bento-left-sidebar,
                 body.is-resizing .main-wrapper.bento-center-workspace {
                     transition: none !important;
                 }
 
-                /* Linke Sidebar komplett eingeklappt */
                 body.${HIDDEN_CLASS} {
                     --sidebar-width: 0px !important;
                 }
@@ -14652,7 +14762,7 @@ const SidebarCollapseEngine = (() => {
                     display: none !important;
                 }
 
-                /* --- 2. EINKLAPP-ICON OBEN IN DER LINKEN SIDEBAR (SPIEGELBILD ZU RECHTS) --- */
+                /* --- 2. LINKES EINKLAPP-ICON IN DER LINKEN SIDEBAR (.brand) --- */
                 .bento-left-sidebar .brand {
                     display: flex !important;
                     align-items: center !important;
@@ -14687,28 +14797,9 @@ const SidebarCollapseEngine = (() => {
                     background: var(--exec-control-hover-bg, var(--badge-primary-bg)) !important;
                 }
 
-                /* --- 3. WIEDER-EINBLENDEN-ICON IN DER TOPBAR (NUR WENN LINKS AUSGEBLENDET) --- */
+                /* --- 3. LINKES EINBLEND-ICON IN DER TOPBAR (NUR WENN LINKS AUSGEBLENDET) --- */
                 .mc-expand-left-btn {
                     display: none !important;
-                    width: 34px !important;
-                    height: 34px !important;
-                    min-width: 34px !important;
-                    padding: 0 !important;
-                    border-radius: var(--pro-radius-control, 8px) !important;
-                    background: var(--exec-control-bg, var(--surface-subtle)) !important;
-                    border: 1px solid var(--exec-border, var(--border-subtle)) !important;
-                    color: var(--exec-text-body, var(--text-main)) !important;
-                    align-items: center !important;
-                    justify-content: center !important;
-                    cursor: pointer !important;
-                    flex-shrink: 0 !important;
-                    transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease !important;
-                }
-
-                .mc-expand-left-btn:hover {
-                    color: var(--exec-accent-soft, var(--primary-400, #38bdf8)) !important;
-                    border-color: var(--exec-border-hover, var(--primary-400, #38bdf8)) !important;
-                    background: var(--exec-control-hover-bg, var(--badge-primary-bg)) !important;
                 }
 
                 body.${HIDDEN_CLASS} .mc-expand-left-btn {
@@ -14716,21 +14807,38 @@ const SidebarCollapseEngine = (() => {
                 }
             }
 
-            /* Auf Tablet & Smartphone (<= 1024px) greift weiterhin das mobile Drawer-Menü */
+            /* --- 4. RECHTES EINBLEND-ICON AUF BREITEM DESKTOP (> 1280px) ---
+               Offen: Button sitzt oben rechts in der rechten Sidebar (.bento-collapse-right-btn).
+               Eingeklappt: Button erscheint sofort bündig oben rechts in der Topbar! */
+            @media (min-width: 1281px) {
+                .mc-expand-right-btn {
+                    display: none !important;
+                }
+
+                body.bento-right-collapsed .mc-expand-right-btn {
+                    display: inline-flex !important;
+                }
+            }
+
             @media (max-width: 1024px) {
                 .mc-collapse-left-btn,
                 .mc-expand-left-btn {
                     display: none !important;
+                }
+
+                .mc-expand-right-btn {
+                    width: 32px !important;
+                    height: 32px !important;
+                    min-width: 32px !important;
                 }
             }
         `;
         document.head.appendChild(style);
     }
 
-    function applyState(sidebarEl, collapseBtn, expandBtn, isHidden, { persist = true, notifyResize = true } = {}) {
+    function applyLeftState(sidebarEl, collapseBtn, expandBtn, isHidden, { persist = true, notifyResize = true } = {}) {
         if (!sidebarEl) return;
 
-        // Auf Mobile & Tablet (<= 1024px) darf Desktop-Collapse die Sidebar niemals inert setzen
         if (window.innerWidth <= 1024) {
             document.body.classList.remove(HIDDEN_CLASS);
             if ('inert' in sidebarEl) sidebarEl.inert = false;
@@ -14755,7 +14863,7 @@ const SidebarCollapseEngine = (() => {
 
         if (persist) {
             try {
-                localStorage.setItem(STORAGE_KEY, isHidden ? '1' : '0');
+                localStorage.setItem(STORAGE_KEY_LEFT, isHidden ? '1' : '0');
             } catch (_e) {}
         }
 
@@ -14766,19 +14874,36 @@ const SidebarCollapseEngine = (() => {
         }
     }
 
+    function syncRightToggleAria(rightExpandBtn) {
+        const btn = rightExpandBtn || document.getElementById('mc-right-sidebar-expand-btn');
+        const rightCollapseBtn = document.querySelector('.bento-collapse-right-btn');
+        const isRightVisible = window.innerWidth <= 1280
+            ? document.body.classList.contains('bento-right-force-open')
+            : !document.body.classList.contains('bento-right-collapsed');
+
+        if (btn) {
+            btn.setAttribute('aria-expanded', String(isRightVisible));
+            btn.title = isRightVisible
+                ? 'Statistik-Seitenleiste ausblenden (⌘⇧B)'
+                : 'Statistik-Seitenleiste einblenden (⌘⇧B)';
+        }
+        if (rightCollapseBtn) {
+            rightCollapseBtn.setAttribute('aria-expanded', String(isRightVisible));
+        }
+    }
+
     function mount() {
         const sidebarEl = findLeftSidebar();
         if (!sidebarEl) return;
 
         injectStyles();
 
-        // Alten schwebenden Rand-Button aus dem DOM entfernen
         document.getElementById('mc-sidebar-edge-toggle')?.remove();
         document.querySelectorAll('#sidebar-resizer button, .sidebar-collapse-btn, #sidebar-toggle-btn').forEach(oldBtn => {
             oldBtn.style.display = 'none';
         });
 
-        // 1. Einklapp-Icon oben in der linken Sidebar (.brand), analog zu .bento-collapse-right-btn
+        // 1. Linkes Einklapp-Icon oben in der linken Sidebar (.brand)
         let collapseBtn = document.getElementById('mc-left-sidebar-collapse-btn');
         const brandEl = sidebarEl.querySelector('.brand');
         if (!collapseBtn && brandEl) {
@@ -14798,7 +14923,7 @@ const SidebarCollapseEngine = (() => {
             brandEl.appendChild(collapseBtn);
         }
 
-        // 2. Einblend-Icon links oben in der Topbar (erscheint nur, wenn die linke Sidebar eingeklappt ist)
+        // 2. Linkes Einblend-Icon links in der Topbar (sichtbar, wenn links eingeklappt)
         let expandBtn = document.getElementById('mc-left-sidebar-expand-btn');
         const topbarLeft = document.querySelector('.bento-topbar-left');
         if (!expandBtn && topbarLeft) {
@@ -14823,31 +14948,66 @@ const SidebarCollapseEngine = (() => {
             }
         }
 
-        let savedHidden = false;
+        // 3. Rechtes Einblend-Icon ganz rechts in der Topbar (immer sichtbar, wenn rechts eingeklappt)
+        let rightExpandBtn = document.getElementById('mc-right-sidebar-expand-btn');
+        const userHud = document.querySelector('.bento-topbar .user-hud');
+        if (!rightExpandBtn && userHud) {
+            rightExpandBtn = document.createElement('button');
+            rightExpandBtn.id = 'mc-right-sidebar-expand-btn';
+            rightExpandBtn.type = 'button';
+            rightExpandBtn.className = 'bento-icon-circle-btn mc-expand-right-btn';
+            rightExpandBtn.title = 'Statistik-Seitenleiste einblenden (⌘⇧B)';
+            rightExpandBtn.setAttribute('aria-label', 'Statistik-Seitenleiste einblenden');
+            rightExpandBtn.innerHTML = `
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="15" y1="3" x2="15" y2="21"></line>
+                    <polyline points="12 9 9 12 12 15"></polyline>
+                </svg>
+            `;
+            rightExpandBtn.addEventListener('click', () => {
+                if (typeof window.toggleRightBentoPanel === 'function') {
+                    window.toggleRightBentoPanel(window.innerWidth <= 1280 ? undefined : true);
+                }
+            });
+            userHud.appendChild(rightExpandBtn);
+        }
+
+        let savedLeftHidden = false;
+        let savedRightHidden = false;
         try {
-            savedHidden = localStorage.getItem(STORAGE_KEY) === '1';
+            savedLeftHidden = localStorage.getItem(STORAGE_KEY_LEFT) === '1';
+            savedRightHidden = localStorage.getItem(STORAGE_KEY_RIGHT) === '1';
         } catch (_e) {}
 
-        applyState(sidebarEl, collapseBtn, expandBtn, savedHidden, { persist: false, notifyResize: false });
+        applyLeftState(sidebarEl, collapseBtn, expandBtn, savedLeftHidden, { persist: false, notifyResize: false });
+        if (window.innerWidth > 1280 && savedRightHidden) {
+            document.body.classList.add('bento-right-collapsed');
+        }
+        syncRightToggleAria(rightExpandBtn);
 
-        const toggle = () => {
+        const toggleLeft = () => {
             const nextHidden = !document.body.classList.contains(HIDDEN_CLASS);
             if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
-            applyState(sidebarEl, collapseBtn, expandBtn, nextHidden);
+            applyLeftState(sidebarEl, collapseBtn, expandBtn, nextHidden);
         };
 
-        collapseBtn?.addEventListener('click', () => applyState(sidebarEl, collapseBtn, expandBtn, true));
-        expandBtn?.addEventListener('click', () => applyState(sidebarEl, collapseBtn, expandBtn, false));
+        collapseBtn?.addEventListener('click', () => applyLeftState(sidebarEl, collapseBtn, expandBtn, true));
+        expandBtn?.addEventListener('click', () => applyLeftState(sidebarEl, collapseBtn, expandBtn, false));
 
-        // Tastaturkürzel: ⌘B (Mac) / Ctrl+B (Windows/Linux)
+        // Tastaturkürzel: ⌘B (Links) & ⌘⇧B (Rechts)
         document.addEventListener('keydown', e => {
-            if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'b') {
+            if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'b') {
                 const tag = document.activeElement?.tagName;
                 if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable) {
                     return;
                 }
                 e.preventDefault();
-                toggle();
+                if (e.shiftKey) {
+                    if (typeof window.toggleRightBentoPanel === 'function') window.toggleRightBentoPanel();
+                } else {
+                    toggleLeft();
+                }
             }
         });
 
@@ -14858,17 +15018,19 @@ const SidebarCollapseEngine = (() => {
                 sidebarEl.removeAttribute('inert');
                 sidebarEl.setAttribute('aria-hidden', 'false');
             } else {
-                let wantHidden = false;
-                try { wantHidden = localStorage.getItem(STORAGE_KEY) === '1'; } catch (_e) {}
-                applyState(sidebarEl, collapseBtn, expandBtn, wantHidden, { persist: false, notifyResize: false });
+                let wantLeftHidden = false;
+                try { wantLeftHidden = localStorage.getItem(STORAGE_KEY_LEFT) === '1'; } catch (_e) {}
+                applyLeftState(sidebarEl, collapseBtn, expandBtn, wantLeftHidden, { persist: false, notifyResize: false });
             }
+            syncRightToggleAria(rightExpandBtn);
         });
 
         window.SidebarToggle = {
-            hide: () => applyState(sidebarEl, collapseBtn, expandBtn, true),
-            show: () => applyState(sidebarEl, collapseBtn, expandBtn, false),
-            toggle,
-            isHidden: () => document.body.classList.contains(HIDDEN_CLASS)
+            hide: () => applyLeftState(sidebarEl, collapseBtn, expandBtn, true),
+            show: () => applyLeftState(sidebarEl, collapseBtn, expandBtn, false),
+            toggle: toggleLeft,
+            isHidden: () => document.body.classList.contains(HIDDEN_CLASS),
+            syncRightButton: () => syncRightToggleAria(rightExpandBtn)
         };
     }
 
@@ -15219,6 +15381,7 @@ const MobileParityEngine = (() => {
                 }
                 const mainWrapper = document.querySelector('.main-wrapper');
                 if (mainWrapper) mainWrapper.scrollTop = 0;
+                if (window.innerWidth <= 1024) window.scrollTo(0, 0);
 
                 const viewEl = document.getElementById(`${viewName}-view`);
                 if (viewEl && (viewEl.classList.contains('hidden') || viewEl.style.display === 'none')) {
