@@ -6943,9 +6943,11 @@ window.validateAndSaveCustomCase = function() {
 };
 
 // ==========================================================================
-// 14. LERN-DEPOT (KNOWLEDGE VAULT) & KI-PRÜFUNGS-GENERATOR
+// 14. LERN-DEPOT V2.0 (THEMENGEBIETE-ORDNER-TRESOR & KI-PRÜFUNGS-GENERATOR)
 // ==========================================================================
 let currentDepotFilter = 'open';
+let activeDepotFolder = null;       // null = Themengebiete-Ordner-Übersicht | string = geöffneter Ordner
+let lastSyncedDepotSelectVal = 'ALL';
 let pendingSelectionData = null;
 let currentDepotQuizQuestions = [];
 
@@ -6960,6 +6962,742 @@ if (typeof window.showScorePopup !== 'function') {
         container.appendChild(popup);
         setTimeout(() => popup.remove(), 1800);
     };
+}
+
+function ensureDepotVaultV2Styles() {
+    if (document.getElementById('mc-depot-vault-v2-css')) return;
+    const style = document.createElement('style');
+    style.id = 'mc-depot-vault-v2-css';
+    style.textContent = `
+        /* ==================================================================
+           LERN-DEPOT V2.0 – THEMENGEBIETE-ORDNER-TRESOR (DARK & LIGHT MODE)
+           ================================================================== */
+        #depot-view #depot-items-container.depot-items-grid {
+            display: block !important;
+            width: 100% !important;
+        }
+
+        #depot-view .depot-header-row {
+            padding: 18px 20px;
+            border-radius: 16px;
+            background: linear-gradient(135deg, rgba(2, 132, 199, 0.14) 0%, rgba(15, 23, 42, 0.72) 100%);
+            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
+            margin-bottom: 18px;
+            align-items: center;
+        }
+
+        #depot-view .depot-toolbar {
+            padding: 10px 12px;
+            border-radius: 14px;
+            background: var(--surface-secondary, rgba(15, 23, 42, 0.45));
+            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.18));
+            margin-bottom: 14px;
+        }
+
+        #depot-view .depot-quick-add {
+            border-radius: 13px;
+            background: var(--surface-secondary, rgba(15, 23, 42, 0.4));
+            border: 1px dashed rgba(56, 189, 248, 0.35);
+            padding: 10px 12px;
+            margin-bottom: 20px;
+            align-items: center;
+        }
+
+        /* Fachbereich-Sektion in der Ordner-Übersicht */
+        .dv-super-section {
+            margin-bottom: 24px;
+        }
+        .dv-super-section:last-child {
+            margin-bottom: 4px;
+        }
+
+        .dv-super-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+            padding-bottom: 7px;
+            border-bottom: 1px solid var(--divider-color, rgba(148, 163, 184, 0.14));
+        }
+
+        .dv-super-heading-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.76rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted, #94a3b8);
+        }
+
+        .dv-super-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dv-super-count {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: var(--text-dim, #64748b);
+        }
+
+        /* Ordner-Grid */
+        .dv-folders-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+            gap: 16px;
+        }
+
+        .dv-folder-card {
+            position: relative;
+            margin-top: 10px;
+            border-radius: 0 16px 16px 16px;
+            background: var(--surface-card, rgba(15, 23, 42, 0.78));
+            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
+            padding: 16px 17px 14px 17px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            cursor: pointer;
+            box-shadow: var(--elevation-card-shadow, 0 4px 18px rgba(0, 0, 0, 0.25));
+            transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.2s ease, background 0.18s ease;
+            animation: dvFadeUp 0.22s ease-out both;
+            outline: none;
+        }
+
+        /* Authentische Aktenordner-Lasche oben links */
+        .dv-folder-card::before {
+            content: '';
+            position: absolute;
+            top: -10px;
+            left: -1px;
+            width: 88px;
+            height: 11px;
+            border-radius: 9px 11px 0 0;
+            background: var(--dv-accent, #38bdf8);
+            opacity: 0.85;
+            transition: width 0.2s ease, opacity 0.18s ease;
+        }
+
+        .dv-folder-card:hover,
+        .dv-folder-card:focus-visible {
+            transform: translateY(-3px);
+            border-color: var(--dv-accent, #38bdf8);
+            box-shadow: 0 12px 28px -8px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--dv-accent-soft, rgba(56, 189, 248, 0.3));
+        }
+
+        .dv-folder-card:hover::before,
+        .dv-folder-card:focus-visible::before {
+            width: 112px;
+            opacity: 1;
+        }
+
+        .dv-folder-card.is-all-mastered {
+            border-color: rgba(16, 185, 129, 0.35);
+        }
+
+        .dv-folder-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .dv-folder-icon-badge {
+            width: 42px;
+            height: 42px;
+            border-radius: 12px;
+            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.14));
+            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.35));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            flex-shrink: 0;
+        }
+
+        .dv-folder-badges {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+
+        .dv-status-chip {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.69rem;
+            font-weight: 800;
+            padding: 3px 9px;
+            border-radius: 999px;
+            white-space: nowrap;
+        }
+
+        .dv-status-chip.is-open {
+            background: rgba(245, 158, 11, 0.16);
+            color: #fbbf24;
+            border: 1px solid rgba(245, 158, 11, 0.38);
+        }
+
+        .dv-status-chip.is-done {
+            background: rgba(16, 185, 129, 0.16);
+            color: #34d399;
+            border: 1px solid rgba(16, 185, 129, 0.38);
+        }
+
+        .dv-code-pill {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.66rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 6px;
+            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.14));
+            color: var(--dv-accent, #38bdf8);
+            width: fit-content;
+        }
+
+        .dv-folder-title-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .dv-folder-title {
+            margin: 0;
+            font-size: 0.96rem;
+            font-weight: 800;
+            line-height: 1.32;
+            color: var(--text-main, #f8fafc);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            word-break: break-word;
+        }
+
+        .dv-folder-preview {
+            font-size: 0.77rem;
+            line-height: 1.42;
+            color: var(--text-muted, #94a3b8);
+            background: var(--surface-secondary, rgba(6, 9, 19, 0.42));
+            border-left: 2.5px solid var(--dv-accent, #38bdf8);
+            padding: 6px 9px;
+            border-radius: 0 7px 7px 0;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .dv-folder-progress-wrap {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-top: auto;
+        }
+
+        .dv-folder-progress-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.71rem;
+            font-weight: 700;
+            color: var(--text-muted, #94a3b8);
+        }
+
+        .dv-folder-progress-track {
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(148, 163, 184, 0.16);
+            overflow: hidden;
+        }
+
+        .dv-folder-progress-fill {
+            height: 100%;
+            border-radius: 999px;
+            background: linear-gradient(90deg, var(--dv-accent, #38bdf8), #10b981);
+            transition: width 0.35s ease;
+        }
+
+        .dv-folder-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-top: 9px;
+            border-top: 1px solid var(--divider-color, rgba(148, 163, 184, 0.12));
+        }
+
+        .dv-folder-open-cta {
+            font-size: 0.76rem;
+            font-weight: 800;
+            color: var(--dv-accent, #38bdf8);
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            transition: transform 0.15s ease;
+        }
+
+        .dv-folder-card:hover .dv-folder-open-cta {
+            transform: translateX(3px);
+        }
+
+        .dv-folder-quiz-mini-btn {
+            padding: 4px 9px;
+            border-radius: 8px;
+            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.35));
+            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.12));
+            color: var(--text-main, #f8fafc);
+            font-size: 0.7rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.14s ease, filter 0.14s ease;
+        }
+
+        .dv-folder-quiz-mini-btn:hover {
+            transform: scale(1.04);
+            filter: brightness(1.15);
+        }
+
+        /* ==================================================================
+           GEÖFFNETER ORDNER: BREADCRUMB, HERO & HIGH-YIELD KARTEN
+           ================================================================== */
+        .dv-breadcrumb-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .dv-breadcrumb-left {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .dv-back-folders-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 7px 13px;
+            border-radius: 10px;
+            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.28));
+            background: var(--surface-card, rgba(15, 23, 42, 0.75));
+            color: var(--text-main, #f8fafc);
+            font-size: 0.8rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
+        }
+
+        .dv-back-folders-btn:hover {
+            border-color: var(--accent-blue, #38bdf8);
+            transform: translateX(-2px);
+        }
+
+        .dv-breadcrumb-trail {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.78rem;
+            color: var(--text-muted, #94a3b8);
+            font-weight: 600;
+        }
+
+        .dv-breadcrumb-trail strong {
+            color: var(--text-main, #f8fafc);
+        }
+
+        .dv-folder-hero {
+            position: relative;
+            border-radius: 16px;
+            padding: 18px 20px;
+            margin-bottom: 18px;
+            background: linear-gradient(135deg, var(--dv-accent-soft, rgba(56, 189, 248, 0.14)) 0%, var(--surface-card, rgba(15, 23, 42, 0.85)) 75%);
+            border: 1px solid var(--dv-accent-border, rgba(56, 189, 248, 0.35));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 16px;
+            animation: dvFadeUp 0.2s ease-out both;
+        }
+
+        .dv-folder-hero-left {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            min-width: 0;
+            flex: 1 1 260px;
+        }
+
+        .dv-folder-hero-icon {
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
+            background: var(--dv-accent-soft, rgba(56, 189, 248, 0.18));
+            border: 1.5px solid var(--dv-accent-border, rgba(56, 189, 248, 0.45));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.6rem;
+            flex-shrink: 0;
+        }
+
+        .dv-folder-hero-title {
+            margin: 2px 0 4px 0;
+            font-size: 1.12rem;
+            font-weight: 800;
+            color: var(--text-main, #f8fafc);
+            line-height: 1.28;
+        }
+
+        .dv-folder-hero-meta {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+            font-size: 0.76rem;
+            color: var(--text-muted, #94a3b8);
+            font-weight: 600;
+        }
+
+        .dv-folder-hero-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        /* Karten-Grid im geöffneten Ordner */
+        .dv-cards-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+            gap: 14px;
+        }
+
+        .dv-entry-card {
+            border-radius: 14px;
+            background: var(--surface-card, rgba(15, 23, 42, 0.8));
+            border: 1px solid var(--card-border, rgba(148, 163, 184, 0.2));
+            border-left: 4px solid var(--warning, #f59e0b);
+            padding: 15px 16px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 12px;
+            box-shadow: var(--elevation-card-shadow, 0 4px 14px rgba(0, 0, 0, 0.22));
+            transition: transform 0.16s ease, border-color 0.16s ease;
+            animation: dvFadeUp 0.22s ease-out both;
+        }
+
+        .dv-entry-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(56, 189, 248, 0.45);
+        }
+
+        .dv-entry-card.is-mastered {
+            border-left-color: var(--color-symptom, #10b981);
+            opacity: 0.86;
+        }
+
+        .dv-entry-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .dv-origin-btn {
+            background: transparent;
+            border: none;
+            padding: 0;
+            font-family: inherit;
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: var(--accent-blue, #38bdf8);
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            text-align: left;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 72%;
+        }
+
+        .dv-origin-btn.is-link {
+            cursor: pointer;
+        }
+
+        .dv-origin-btn.is-link:hover {
+            text-decoration: underline;
+        }
+
+        .dv-entry-cue {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.71rem;
+            font-weight: 700;
+            color: var(--accent-cyan, #38bdf8);
+            background: rgba(56, 189, 248, 0.11);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            padding: 3px 9px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+            max-width: 100%;
+            word-break: break-word;
+        }
+
+        .dv-entry-quote {
+            font-size: 0.9rem;
+            line-height: 1.58;
+            color: var(--text-main, #f8fafc);
+            background: var(--surface-secondary, rgba(6, 9, 19, 0.48));
+            border: 1px solid var(--divider-color, rgba(148, 163, 184, 0.12));
+            border-radius: 10px;
+            padding: 11px 13px;
+            overflow-wrap: break-word;
+            word-break: break-word;
+        }
+
+        .dv-note-row {
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            padding: 5px 8px;
+            border-radius: 8px;
+            background: rgba(148, 163, 184, 0.06);
+            border: 1px solid transparent;
+            transition: border-color 0.15s ease;
+        }
+
+        .dv-note-row:focus-within {
+            border-color: var(--accent-blue, #38bdf8);
+        }
+
+        .dv-note-input {
+            width: 100%;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: var(--text-main, #f8fafc) !important;
+            font-size: 0.79rem !important;
+            padding: 2px 0 !important;
+            font-family: inherit;
+            outline: none;
+        }
+
+        .dv-note-input::placeholder {
+            color: var(--text-muted, #94a3b8);
+        }
+
+        .dv-entry-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--divider-color, rgba(148, 163, 184, 0.12));
+        }
+
+        .dv-entry-tools {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .dv-icon-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-muted, #94a3b8);
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 7px;
+            transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+        }
+
+        .dv-icon-btn:hover {
+            background: rgba(56, 189, 248, 0.14);
+            color: var(--text-main, #f8fafc);
+            border-color: rgba(56, 189, 248, 0.3);
+        }
+
+        .dv-icon-btn.is-danger:hover {
+            background: rgba(239, 68, 68, 0.16);
+            color: #f87171;
+            border-color: rgba(239, 68, 68, 0.35);
+        }
+
+        /* Suchergebnis-Kopfzeile */
+        .dv-search-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding: 10px 14px;
+            border-radius: 12px;
+            background: rgba(56, 189, 248, 0.1);
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            margin-bottom: 16px;
+            font-size: 0.82rem;
+            color: var(--text-main, #f8fafc);
+        }
+
+        .dv-search-group-hdr {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin: 14px 0 10px 0;
+            padding: 6px 10px;
+            border-radius: 9px;
+            background: var(--surface-secondary, rgba(15, 23, 42, 0.5));
+            border-left: 3px solid var(--dv-accent, #38bdf8);
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: 800;
+            color: var(--text-main, #f8fafc);
+        }
+
+        .dv-empty-card {
+            text-align: center;
+            padding: 42px 20px;
+            border-radius: 16px;
+            background: var(--surface-secondary, rgba(15, 23, 42, 0.42));
+            border: 1.5px dashed var(--card-border, rgba(148, 163, 184, 0.25));
+            color: var(--text-muted, #94a3b8);
+        }
+
+        /* Light-Mode Harmonisierung (Clinical Daylight & Tropical) */
+        html[data-theme="daylight"] #depot-view .depot-header-row,
+        html[data-theme="tropical"] #depot-view .depot-header-row {
+            background: linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, var(--surface-primary, #ffffff) 100%) !important;
+            border-color: var(--card-border) !important;
+        }
+
+        html[data-theme="daylight"] .dv-folder-card,
+        html[data-theme="tropical"] .dv-folder-card,
+        html[data-theme="daylight"] .dv-entry-card,
+        html[data-theme="tropical"] .dv-entry-card,
+        html[data-theme="daylight"] .dv-back-folders-btn,
+        html[data-theme="tropical"] .dv-back-folders-btn {
+            background: var(--surface-primary, #ffffff) !important;
+            border-color: var(--card-border) !important;
+            color: var(--text-main) !important;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06) !important;
+        }
+
+        html[data-theme="daylight"] .dv-folder-hero,
+        html[data-theme="tropical"] .dv-folder-hero {
+            background: linear-gradient(135deg, var(--dv-accent-soft, rgba(2, 132, 199, 0.08)) 0%, var(--surface-primary, #ffffff) 75%) !important;
+            border-color: var(--card-border) !important;
+        }
+
+        html[data-theme="daylight"] .dv-folder-preview,
+        html[data-theme="tropical"] .dv-folder-preview,
+        html[data-theme="daylight"] .dv-entry-quote,
+        html[data-theme="tropical"] .dv-entry-quote,
+        html[data-theme="daylight"] .dv-empty-card,
+        html[data-theme="tropical"] .dv-empty-card {
+            background: var(--surface-secondary, #f8fafc) !important;
+            color: var(--text-main) !important;
+        }
+
+        html[data-theme="daylight"] .dv-status-chip.is-open,
+        html[data-theme="tropical"] .dv-status-chip.is-open {
+            background: #fef3c7 !important;
+            color: #92400e !important;
+            border-color: #fcd34d !important;
+        }
+
+        html[data-theme="daylight"] .dv-status-chip.is-done,
+        html[data-theme="tropical"] .dv-status-chip.is-done {
+            background: #d1fae5 !important;
+            color: #065f46 !important;
+            border-color: #6ee7b7 !important;
+        }
+
+        html[data-theme="daylight"] .dv-folder-quiz-mini-btn,
+        html[data-theme="tropical"] .dv-folder-quiz-mini-btn {
+            color: var(--text-main) !important;
+        }
+
+        @keyframes dvFadeUp {
+            from { opacity: 0; transform: translateY(6px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        @media screen and (max-width: 680px) {
+            .dv-folders-grid,
+            .dv-cards-grid {
+                grid-template-columns: 1fr !important;
+            }
+            .dv-folder-hero {
+                padding: 14px 14px;
+            }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function getDepotTopicVisualMeta(categoryName) {
+    const raw = String(categoryName || 'Allgemein').trim();
+    const lower = raw.toLowerCase();
+    const superName = raw === 'Eigene Notizen'
+        ? 'Persönliche Notizen'
+        : (typeof getSuperFolderForCategory === 'function' ? getSuperFolderForCategory(raw) : 'Allgemein');
+    const superLower = String(superName || '').toLowerCase();
+
+    const make = (icon, color, soft, border) => ({
+        icon, color, soft, border, superFolder: superName
+    });
+
+    if (lower.includes('eigene notiz') || lower.includes('eselsbrücke')) {
+        return make('✍️', '#818cf8', 'rgba(129, 140, 248, 0.14)', 'rgba(129, 140, 248, 0.36)');
+    }
+    if (lower.includes('kardio') || lower.includes('herz') || lower.includes('angio') || lower.includes('ekg') || lower.includes('gefäß')) {
+        return make('🫀', '#f43f5e', 'rgba(244, 63, 94, 0.14)', 'rgba(244, 63, 94, 0.36)');
+    }
+    if (lower.includes('pharma') || lower.includes('wirkstoff') || lower.includes('medikament') || lower.includes('opioid')) {
+        return make('💊', '#10b981', 'rgba(16, 185, 129, 0.14)', 'rgba(16, 185, 129, 0.36)');
+    }
+    if (lower.includes('pneumo') || lower.includes('lunge') || lower.includes('intensiv') || lower.includes('notfall') || lower.includes('thorax')) {
+        return make('🫁', '#22d3ee', 'rgba(34, 211, 238, 0.14)', 'rgba(34, 211, 238, 0.36)');
+    }
+    if (lower.includes('hämato') || lower.includes('onko') || lower.includes('tumor') || lower.includes('lymphom') || lower.includes('leukäm')) {
+        return make('🔬', '#f59e0b', 'rgba(245, 158, 11, 0.14)', 'rgba(245, 158, 11, 0.36)');
+    }
+    if (lower.includes('gastro') || lower.includes('leber') || lower.includes('nephro') || lower.includes('niere') || lower.includes('endo') || lower.includes('infekt')) {
+        return make('🩺', '#14b8a6', 'rgba(20, 184, 166, 0.14)', 'rgba(20, 184, 166, 0.36)');
+    }
+    if (lower.includes('duell') || lower.includes('audit')) {
+        return make('⚡', '#0ea5e9', 'rgba(14, 165, 233, 0.15)', 'rgba(14, 165, 233, 0.38)');
+    }
+    if (superLower.includes('psych') || superLower.includes('ethik') || superLower.includes('recht') || lower.includes('psych') || lower.includes('ptbs')) {
+        return make('⚖️', '#a78bfa', 'rgba(167, 139, 250, 0.14)', 'rgba(167, 139, 250, 0.36)');
+    }
+    if (superLower.includes('repro') || lower.includes('gyn') || lower.includes('geburt') || lower.includes('schwanger')) {
+        return make('🧬', '#ec4899', 'rgba(236, 72, 153, 0.14)', 'rgba(236, 72, 153, 0.36)');
+    }
+    if (superLower.includes('nerv') || superLower.includes('neuro') || superLower.includes('sinnes') || lower.includes('neuro') || lower.includes('myelon') || lower.includes('hirn') || lower.includes('hno') || lower.includes('auge')) {
+        return make('🧠', '#38bdf8', 'rgba(56, 189, 248, 0.14)', 'rgba(56, 189, 248, 0.36)');
+    }
+    return make('📁', '#3b82f6', 'rgba(59, 130, 246, 0.14)', 'rgba(59, 130, 246, 0.36)');
 }
 
 function getLocalDepot() {
@@ -7005,7 +7743,6 @@ async function syncDepotWithSupabase() {
         }
 
         if (Array.isArray(data)) {
-            // Verlustfreier Merge: Offline angelegte Einträge behalten und nachsynchronisieren
             const localItems = getLocalDepot();
             const cloudById = new Map(data.map(item => [item.id, item]));
             const unsyncedLocal = localItems.filter(item => item && item.id && !cloudById.has(item.id) && item._synced !== true);
@@ -7092,7 +7829,7 @@ function initOverviewSelectionListener() {
             highlighted_text: selectedText
         };
 
-   const isSmallViewport = window.innerWidth <= 768;
+        const isSmallViewport = window.innerWidth <= 768;
         const halfPopover = Math.min(115, Math.floor(window.innerWidth / 2) - 12);
         const topPos = Math.max(
             isSmallViewport ? 62 : 45,
@@ -7137,10 +7874,11 @@ async function addManualDepotEntry() {
     const text = input ? input.value.trim() : '';
     if (!text) return;
 
+    const targetFolder = activeDepotFolder || 'Eigene Notizen';
     await createDepotEntry({
         case_id: 'manual_note',
-        case_title: 'Eigene Notiz / Eselsbrücke',
-        category: 'Eigene Notizen',
+        case_title: targetFolder === 'Eigene Notizen' ? 'Eigene Notiz / Eselsbrücke' : `Notiz in ${targetFolder}`,
+        category: targetFolder,
         cue_context: 'Merksatz',
         highlighted_text: text
     });
@@ -7148,6 +7886,7 @@ async function addManualDepotEntry() {
     input.value = '';
     renderDepotView();
 }
+
 async function createDepotEntry(entryData) {
     const items = getLocalDepot();
 
@@ -7161,7 +7900,7 @@ async function createDepotEntry(entryData) {
         id: generateUuidV4(),
         case_id: entryData.case_id,
         case_title: entryData.case_title,
-        category: entryData.category || 'Allgemein',
+        category: (entryData.category || 'Allgemein').trim() || 'Allgemein',
         cue_context: entryData.cue_context || '',
         highlighted_text: entryData.highlighted_text,
         user_note: '',
@@ -7211,6 +7950,7 @@ async function toggleDepotItemMastered(itemId) {
 
     target.is_mastered = !target.is_mastered;
     saveLocalDepot(items);
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(8);
     renderDepotView();
 
     const sb = getActiveSupabaseClient();
@@ -7234,6 +7974,7 @@ async function updateDepotItemNote(itemId, noteText) {
 
     target.user_note = noteText.trim();
     saveLocalDepot(items);
+    window.showScorePopup('✓ Notiz gespeichert', 'positive');
 
     const sb = getActiveSupabaseClient();
     if (sb && sb.auth) {
@@ -7252,6 +7993,7 @@ async function updateDepotItemNote(itemId, noteText) {
 async function deleteDepotItem(itemId) {
     const items = getLocalDepot().filter(i => i.id !== itemId);
     saveLocalDepot(items);
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(10);
     renderDepotView();
 
     const sb = getActiveSupabaseClient();
@@ -7267,6 +8009,134 @@ async function deleteDepotItem(itemId) {
         } catch (_e) {}
     }
 }
+
+window.moveDepotItemToFolder = async function(itemId) {
+    const items = getLocalDepot();
+    const target = items.find(i => i.id === itemId);
+    if (!target) return;
+
+    const existingCats = Array.from(new Set(items.map(i => (i.category || 'Allgemein').trim()).filter(Boolean))).sort();
+    const currentCat = (target.category || 'Allgemein').trim();
+    if (!existingCats.includes(currentCat)) existingCats.unshift(currentCat);
+
+    let newCategory = null;
+    if (typeof MedUI !== 'undefined' && typeof MedUI.openDialog === 'function') {
+        const res = await MedUI.openDialog({
+            kicker: 'Lern-Depot organisieren',
+            title: 'Eintrag in anderen Themen-Ordner verschieben',
+            fields: [
+                {
+                    id: 'existing',
+                    type: 'select',
+                    label: 'Bestehenden Ordner wählen',
+                    defaultValue: currentCat,
+                    options: existingCats.map(c => ({ value: c, label: c === currentCat ? `${c} (aktuell)` : c }))
+                },
+                {
+                    id: 'custom',
+                    label: 'Oder neuen Themengebiet-Ordner erstellen (optional)',
+                    placeholder: 'z. B. Kardiologie, Notfallmedizin, Pharmakologie...'
+                }
+            ],
+            confirmText: 'Verschieben'
+        });
+        if (!res) return;
+        newCategory = (res.custom || res.existing || '').trim();
+    } else {
+        const raw = window.prompt('Neuer Themengebiet-Ordner:', currentCat);
+        if (!raw || !raw.trim()) return;
+        newCategory = raw.trim();
+    }
+
+    if (!newCategory || newCategory === currentCat) return;
+
+    target.category = newCategory;
+    saveLocalDepot(items);
+    window.showScorePopup(`📁 In „${newCategory}“ verschoben`, 'positive');
+    renderDepotView();
+
+    const sb = getActiveSupabaseClient();
+    if (sb && sb.auth) {
+        try {
+            const { data: { session } } = await sb.auth.getSession();
+            if (!session?.user) return;
+            const { error } = await sb.from('user_depot')
+                .update({ category: newCategory })
+                .eq('id', itemId)
+                .eq('user_id', session.user.id);
+            if (error) console.warn('[Depot] Ordner-Update fehlgeschlagen:', error.message);
+        } catch (_e) {}
+    }
+};
+
+window.markAllInDepotFolderMastered = async function(folderName) {
+    const cleanFolder = String(folderName || '').trim();
+    if (!cleanFolder) return;
+
+    const items = getLocalDepot();
+    const toUpdate = items.filter(i => (i.category || 'Allgemein').trim() === cleanFolder && !i.is_mastered);
+    if (toUpdate.length === 0) return;
+
+    toUpdate.forEach(i => { i.is_mastered = true; });
+    saveLocalDepot(items);
+    window.showScorePopup(`✓ ${toUpdate.length} Einträge als gemeistert markiert!`, 'positive');
+    renderDepotView();
+
+    const sb = getActiveSupabaseClient();
+    if (sb && sb.auth) {
+        try {
+            const { data: { session } } = await sb.auth.getSession();
+            if (!session?.user) return;
+            const ids = toUpdate.map(i => i.id);
+            await sb.from('user_depot')
+                .update({ is_mastered: true })
+                .in('id', ids)
+                .eq('user_id', session.user.id);
+        } catch (_e) {}
+    }
+};
+
+window.openDepotFolder = function(folderName) {
+    const clean = String(folderName || '').trim();
+    activeDepotFolder = clean || null;
+    lastSyncedDepotSelectVal = activeDepotFolder || 'ALL';
+
+    const categorySelect = document.getElementById('depot-category-select');
+    if (categorySelect && activeDepotFolder) {
+        const hasOpt = Array.from(categorySelect.options).some(o => o.value === activeDepotFolder);
+        if (hasOpt) categorySelect.value = activeDepotFolder;
+    }
+
+    const searchInput = document.getElementById('depot-search-input');
+    if (searchInput && searchInput.value.trim()) {
+        searchInput.value = '';
+    }
+
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
+    renderDepotView();
+};
+
+window.closeDepotFolder = function() {
+    activeDepotFolder = null;
+    lastSyncedDepotSelectVal = 'ALL';
+    const categorySelect = document.getElementById('depot-category-select');
+    if (categorySelect) categorySelect.value = 'ALL';
+    if (typeof window.triggerHaptic === 'function') window.triggerHaptic(5);
+    renderDepotView();
+};
+
+window.clearDepotSearchQuery = function() {
+    const searchInput = document.getElementById('depot-search-input');
+    if (searchInput) searchInput.value = '';
+    renderDepotView();
+};
+
+window.openCaseFromDepot = function(caseId) {
+    if (!caseId || caseId === 'manual_note' || caseId === 'duel_arena') return;
+    if (typeof window.loadCaseById === 'function') {
+        window.loadCaseById(caseId);
+    }
+};
 
 function setDepotFilter(filterType) {
     currentDepotFilter = filterType;
@@ -7291,92 +8161,491 @@ function updateDepotBadges(items = getLocalDepot()) {
     if (masteredEl) masteredEl.textContent = masteredCount;
 }
 
+function buildDepotEntryCardHtml(item, searchQuery = '', registeredCaseIds = null) {
+    const safeIdJs = escapeJsAttr(item.id || '');
+    const safeCaseIdJs = escapeJsAttr(item.case_id || '');
+    const canOpenCase = Boolean(
+        item.case_id &&
+        item.case_id !== 'manual_note' &&
+        item.case_id !== 'duel_arena' &&
+        registeredCaseIds &&
+        registeredCaseIds.has(item.case_id)
+    );
+
+    const quoteHtml = searchQuery
+        ? highlightSearchTerm(item.highlighted_text || '', searchQuery)
+        : escapeDepotHtml(item.highlighted_text || '');
+    const cueHtml = item.cue_context
+        ? (searchQuery ? highlightSearchTerm(item.cue_context, searchQuery) : escapeDepotHtml(item.cue_context))
+        : '';
+
+    return `
+        <article class="dv-entry-card ${item.is_mastered ? 'is-mastered' : ''}">
+            <div>
+                <div class="dv-entry-top">
+                    ${canOpenCase ? `
+                        <button type="button"
+                                class="dv-origin-btn is-link"
+                                onclick="window.openCaseFromDepot('${safeCaseIdJs}')"
+                                title="Direkt zum Fall „${escapeDepotHtml(item.case_title)}“ springen">
+                            📄 ${escapeDepotHtml(item.case_title)} ↗
+                        </button>
+                    ` : `
+                        <span class="dv-origin-btn" title="${escapeDepotHtml(item.case_title)}">
+                            📄 ${escapeDepotHtml(item.case_title)}
+                        </span>
+                    `}
+                    <span class="dv-status-chip ${item.is_mastered ? 'is-done' : 'is-open'}">
+                        ${item.is_mastered ? '✓ Sitzt' : '● Offen'}
+                    </span>
+                </div>
+
+                ${cueHtml ? `<div class="dv-entry-cue">💡 ${cueHtml}</div>` : ''}
+                <div class="dv-entry-quote">„${quoteHtml}“</div>
+            </div>
+
+            <div style="display:flex; flex-direction:column; gap:8px;">
+                <div class="dv-note-row">
+                    <span style="font-size:0.76rem; opacity:0.75;" aria-hidden="true">✏️</span>
+                    <input type="text"
+                           class="dv-note-input"
+                           placeholder="Eigene Eselsbrücke oder Notiz ergänzen..."
+                           value="${escapeDepotHtml(item.user_note)}"
+                           onchange="updateDepotItemNote('${safeIdJs}', this.value)" />
+                </div>
+
+                <div class="dv-entry-footer">
+                    <button type="button" class="depot-toggle-btn" onclick="toggleDepotItemMastered('${safeIdJs}')">
+                        ${item.is_mastered ? '↺ Wieder öffnen' : '✓ Als gelernt abhaken'}
+                    </button>
+                    <div class="dv-entry-tools">
+                        <button type="button"
+                                class="dv-icon-btn"
+                                onclick="window.moveDepotItemToFolder('${safeIdJs}')"
+                                title="In anderen Themen-Ordner verschieben">
+                            📁 Verschieben
+                        </button>
+                        <button type="button"
+                                class="dv-icon-btn is-danger"
+                                onclick="deleteDepotItem('${safeIdJs}')"
+                                title="Eintrag löschen"
+                                aria-label="Eintrag löschen">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </article>
+    `;
+}
+
 function renderDepotView() {
+    ensureDepotVaultV2Styles();
+
     const container = document.getElementById('depot-items-container');
     const categorySelect = document.getElementById('depot-category-select');
     const searchInput = document.getElementById('depot-search-input');
+    const manualInput = document.getElementById('depot-manual-input');
     if (!container) return;
+
+    // Enter-Taste im Quick-Add-Feld einmalig binden
+    if (manualInput && manualInput.dataset.enterBound !== 'true') {
+        manualInput.dataset.enterBound = 'true';
+        manualInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                addManualDepotEntry();
+            }
+        });
+    }
 
     const allItems = getLocalDepot();
     updateDepotBadges(allItems);
 
-    if (categorySelect) {
-        const currentVal = categorySelect.value || 'ALL';
-        const categories = [...new Set(allItems.map(i => i.category || 'Allgemein'))];
-        categorySelect.innerHTML = `<option value="ALL">Alle Kategorien (${allItems.length})</option>` +
-            categories.map(c => `<option value="${escapeDepotHtml(c)}">${escapeDepotHtml(c)}</option>`).join('');
-        if (categories.includes(currentVal)) categorySelect.value = currentVal;
+    // 1. Dropdown-Wechsel erkennen (ohne Ordner-Klicks zu überschreiben)
+    if (categorySelect && categorySelect.options.length > 0 && categorySelect.value !== lastSyncedDepotSelectVal) {
+        activeDepotFolder = categorySelect.value === 'ALL' ? null : categorySelect.value;
+        lastSyncedDepotSelectVal = categorySelect.value;
     }
 
-    const selectedCat = categorySelect ? categorySelect.value : 'ALL';
-    const query = (searchInput ? searchInput.value : '').toLowerCase().trim();
-
-    const filtered = allItems.filter(item => {
-        if (currentDepotFilter === 'open' && item.is_mastered) return false;
-        if (currentDepotFilter === 'mastered' && !item.is_mastered) return false;
-        if (selectedCat !== 'ALL' && item.category !== selectedCat) return false;
-        if (query) {
-            const hay = `${item.highlighted_text} ${item.case_title} ${item.cue_context} ${item.user_note}`.toLowerCase();
-            if (!hay.includes(query)) return false;
+    // 2. Alle Themengebiete-Ordner aufbauen
+    const folderMap = new Map();
+    allItems.forEach(item => {
+        if (!item) return;
+        const cat = (item.category || 'Allgemein').trim() || 'Allgemein';
+        if (!folderMap.has(cat)) {
+            folderMap.set(cat, {
+                name: cat,
+                items: [],
+                openCount: 0,
+                masteredCount: 0,
+                meta: getDepotTopicVisualMeta(cat),
+                parsedLabel: typeof formatClinicalFolderLabel === 'function'
+                    ? formatClinicalFolderLabel(cat)
+                    : { code: null, title: cat }
+            });
         }
-        return true;
+        const f = folderMap.get(cat);
+        f.items.push(item);
+        if (item.is_mastered) f.masteredCount++;
+        else f.openCount++;
     });
 
-    if (filtered.length === 0) {
+    // Falls der aktuell geöffnete Ordner leer gelöscht wurde, sauber zur Übersicht zurück
+    if (activeDepotFolder && !folderMap.has(activeDepotFolder)) {
+        activeDepotFolder = null;
+        lastSyncedDepotSelectVal = 'ALL';
+    }
+
+    // Dropdown mit allen Themengebieten synchronisieren
+    if (categorySelect) {
+        const sortedCatNames = Array.from(folderMap.keys()).sort((a, b) => a.localeCompare(b, 'de'));
+        categorySelect.innerHTML = `<option value="ALL">📁 Alle Themengebiete (${sortedCatNames.length} Ordner)</option>` +
+            sortedCatNames.map(cat => {
+                const f = folderMap.get(cat);
+                return `<option value="${escapeDepotHtml(cat)}">${escapeDepotHtml(f.meta.icon + ' ' + f.parsedLabel.title)} (${f.items.length})</option>`;
+            }).join('');
+        categorySelect.value = activeDepotFolder && folderMap.has(activeDepotFolder) ? activeDepotFolder : 'ALL';
+        lastSyncedDepotSelectVal = categorySelect.value;
+    }
+
+    // Quick-Add-Placeholder kontextsensitiv anpassen
+    if (manualInput) {
+        manualInput.placeholder = activeDepotFolder
+            ? `Neue Notiz direkt in „${(folderMap.get(activeDepotFolder)?.parsedLabel?.title || activeDepotFolder)}“ speichern...`
+            : 'Eigene klinische Eselsbrücke oder Lernlücke schnell notieren...';
+    }
+
+    const rawQuery = (searchInput ? searchInput.value : '').trim();
+    const queryLower = rawQuery.toLowerCase();
+
+    const registeredCaseIds = new Set(
+        (typeof window.getRegisteredCases === 'function' ? window.getRegisteredCases({ ignoreSpecialtyFilter: true }) : [])
+            .map(c => c && c.case_id)
+            .filter(Boolean)
+    );
+
+    const matchesStatusFilter = (item) => {
+        if (currentDepotFilter === 'open' && item.is_mastered) return false;
+        if (currentDepotFilter === 'mastered' && !item.is_mastered) return false;
+        return true;
+    };
+
+    // ----------------------------------------------------------------------
+    // MODUS A: AKTIVE ECHTZEIT-SUCHE (ÜBER ALLE ODER DEN GEÖFFNETEN ORDNER)
+    // ----------------------------------------------------------------------
+    if (queryLower.length > 0) {
+        const searchPool = activeDepotFolder
+            ? (folderMap.get(activeDepotFolder)?.items || [])
+            : allItems;
+
+        const hits = searchPool.filter(item => {
+            if (!matchesStatusFilter(item)) return false;
+            const hay = `${item.highlighted_text || ''} ${item.case_title || ''} ${item.cue_context || ''} ${item.user_note || ''} ${item.category || ''}`.toLowerCase();
+            return hay.includes(queryLower);
+        });
+
+        if (hits.length === 0) {
+            container.innerHTML = `
+                <div class="dv-empty-card">
+                    <div style="font-size:1.7rem; margin-bottom:8px;">🔍</div>
+                    <div style="font-weight:800; color:var(--text-main); margin-bottom:4px;">Keine Treffer für „${escapeDepotHtml(rawQuery)}“</div>
+                    <div style="font-size:0.82rem; margin-bottom:14px;">Prüfe den Status-Filter oben oder suche nach einem anderen Stichwort.</div>
+                    <button type="button" class="action-btn secondary btn-sm" onclick="window.clearDepotSearchQuery()">Suche zurücksetzen</button>
+                </div>
+            `;
+            return;
+        }
+
+        const hitsByFolder = new Map();
+        hits.forEach(h => {
+            const cat = (h.category || 'Allgemein').trim() || 'Allgemein';
+            if (!hitsByFolder.has(cat)) hitsByFolder.set(cat, []);
+            hitsByFolder.get(cat).push(h);
+        });
+
+        const groupsHtml = Array.from(hitsByFolder.entries()).map(([cat, list]) => {
+            const meta = getDepotTopicVisualMeta(cat);
+            const safeCatJs = escapeJsAttr(cat);
+            return `
+                <div style="margin-bottom:18px;">
+                    <div class="dv-search-group-hdr"
+                         style="--dv-accent:${meta.color};"
+                         onclick="window.openDepotFolder('${safeCatJs}')"
+                         title="Ordner „${escapeDepotHtml(cat)}“ öffnen">
+                        <span>${meta.icon} ${escapeDepotHtml(cat)}</span>
+                        <span style="font-size:0.74rem; color:var(--text-muted);">${list.length} Treffer · Ordner öffnen →</span>
+                    </div>
+                    <div class="dv-cards-grid">
+                        ${list.map(item => buildDepotEntryCardHtml(item, rawQuery, registeredCaseIds)).join('')}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
         container.innerHTML = `
-            <div style="grid-column: 1 / -1; text-align: center; padding: 36px 20px; color: var(--text-muted); background: rgba(10,15,29,0.35); border-radius: 14px; border: 1px dashed var(--card-border);">
-                <div style="font-size: 1.5rem; margin-bottom: 8px;">📌</div>
-                <div style="font-weight: 700; color: var(--text-main); margin-bottom: 4px;">Keine Einträge in dieser Ansicht</div>
-                <div style="font-size: 0.82rem;">Markiere im Tab <strong>„🧭 Übersicht“</strong> eines Falls beliebige Textstellen mit der Maus, um sie direkt hier zu sammeln.</div>
+            <div class="dv-search-banner">
+                <span>🔍 <strong>${hits.length}</strong> ${hits.length === 1 ? 'Treffer' : 'Treffer'} in <strong>${hitsByFolder.size}</strong> ${hitsByFolder.size === 1 ? 'Themengebiet' : 'Themengebieten'} für „${escapeDepotHtml(rawQuery)}“</span>
+                <button type="button" class="ghost-tool-btn" onclick="window.clearDepotSearchQuery()">✕ Suche schließen</button>
+            </div>
+            ${groupsHtml}
+        `;
+        return;
+    }
+
+    // ----------------------------------------------------------------------
+    // MODUS B: GEÖFFNETER THEMENGEBIET-ORDNER (EINZELANSICHT MIT KARTEN)
+    // ----------------------------------------------------------------------
+    if (activeDepotFolder && folderMap.has(activeDepotFolder)) {
+        const folder = folderMap.get(activeDepotFolder);
+        const visibleItems = folder.items.filter(matchesStatusFilter);
+        const total = folder.items.length;
+        const pct = total > 0 ? Math.round((folder.masteredCount / total) * 100) : 0;
+        const safeFolderJs = escapeJsAttr(folder.name);
+
+        const cardsAreaHtml = visibleItems.length === 0
+            ? `
+                <div class="dv-empty-card">
+                    <div style="font-size:1.7rem; margin-bottom:8px;">${currentDepotFilter === 'open' ? '🎉' : '📂'}</div>
+                    <div style="font-weight:800; color:var(--text-main); margin-bottom:4px;">
+                        ${currentDepotFilter === 'open'
+                            ? 'Alle Lernlücken in diesem Themengebiet gemeistert!'
+                            : 'Keine Einträge für diesen Status-Filter in diesem Ordner.'}
+                    </div>
+                    <div style="font-size:0.82rem; margin-bottom:14px;">
+                        Wechsle oben auf „Alle“ oder „Gemeistert“, um alle ${total} Einträge dieses Ordners anzusehen.
+                    </div>
+                    <button type="button" class="action-btn secondary btn-sm" onclick="setDepotFilter('all')">Alle ${total} Einträge anzeigen</button>
+                </div>
+            `
+            : `
+                <div class="dv-cards-grid">
+                    ${visibleItems.map(item => buildDepotEntryCardHtml(item, '', registeredCaseIds)).join('')}
+                </div>
+            `;
+
+        container.innerHTML = `
+            <div class="dv-breadcrumb-bar">
+                <div class="dv-breadcrumb-left">
+                    <button type="button" class="dv-back-folders-btn" onclick="window.closeDepotFolder()">
+                        ← Alle Themengebiete
+                    </button>
+                    <div class="dv-breadcrumb-trail">
+                        <span>${escapeDepotHtml(folder.meta.superFolder)}</span>
+                        <span>/</span>
+                        <strong>${escapeDepotHtml(folder.parsedLabel.title)}</strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="dv-folder-hero" style="--dv-accent:${folder.meta.color}; --dv-accent-soft:${folder.meta.soft}; --dv-accent-border:${folder.meta.border};">
+                <div class="dv-folder-hero-left">
+                    <div class="dv-folder-hero-icon">${folder.meta.icon}</div>
+                    <div style="min-width:0; flex:1;">
+                        ${folder.parsedLabel.code ? `<span class="dv-code-pill">${escapeDepotHtml(folder.parsedLabel.code)}</span>` : ''}
+                        <h3 class="dv-folder-hero-title">${escapeDepotHtml(folder.parsedLabel.title)}</h3>
+                        <div class="dv-folder-hero-meta">
+                            <span>📌 ${total} ${total === 1 ? 'Eintrag' : 'Einträge'}</span>
+                            <span>·</span>
+                            <span style="color:${folder.openCount > 0 ? 'var(--warning, #f59e0b)' : 'var(--color-symptom, #10b981)'};">
+                                ${folder.openCount} offen
+                            </span>
+                            <span>·</span>
+                            <span style="color:var(--color-symptom, #10b981);">${folder.masteredCount} gemeistert (${pct}%)</span>
+                        </div>
+                        <div class="dv-folder-progress-track" style="margin-top:8px; max-width:340px;">
+                            <div class="dv-folder-progress-fill" style="width:${pct}%;"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="dv-folder-hero-actions">
+                    ${folder.openCount > 0 ? `
+                        <button type="button" class="action-btn btn-sm" onclick="generateDepotQuizWithAI('${safeFolderJs}')">
+                            ✨ Ordner-Quiz starten
+                        </button>
+                        <button type="button" class="action-btn secondary btn-sm" onclick="window.markAllInDepotFolderMastered('${safeFolderJs}')">
+                            ✓ Alle abhaken
+                        </button>
+                    ` : ''}
+                </div>
+            </div>
+
+            ${cardsAreaHtml}
+        `;
+        return;
+    }
+
+    // ----------------------------------------------------------------------
+    // MODUS C: THEMENGEBIETE-ORDNER-ÜBERSICHT (STANDARDANSICHT)
+    // ----------------------------------------------------------------------
+    if (allItems.length === 0) {
+        container.innerHTML = `
+            <div class="dv-empty-card">
+                <div style="font-size:2rem; margin-bottom:10px;">🗂️</div>
+                <div style="font-weight:800; color:var(--text-main); font-size:1rem; margin-bottom:6px;">
+                    Dein Lern-Depot ist noch leer
+                </div>
+                <div style="font-size:0.84rem; max-width:52ch; margin:0 auto; line-height:1.55;">
+                    Markiere in der <strong>„🧭 Übersicht“</strong> eines Falls beliebige Textstellen, speichere Audit-Synthesen oder Duell-Fragen – sie werden hier automatisch nach <strong>Themengebieten in Ordnern</strong> einsortiert.
+                </div>
             </div>
         `;
         return;
     }
 
-    container.innerHTML = filtered.map(item => {
-        const safeIdJs = escapeJsAttr(item.id || '');
-        return `
-        <div class="depot-card ${item.is_mastered ? 'is-mastered' : ''}">
-            <div>
-                <div class="depot-card-meta">
-                    <span class="depot-case-Origin" title="${escapeDepotHtml(item.case_title)}">
-                        📁 ${escapeDepotHtml(item.case_title)}
-                    </span>
-                    <span class="tag">${escapeDepotHtml(item.category)}</span>
-                </div>
-                ${item.cue_context ? `<div class="depot-cue-tag">💡 ${escapeDepotHtml(item.cue_context)}</div>` : ''}
-                <div class="depot-quote-text">„${escapeDepotHtml(item.highlighted_text)}“</div>
-            </div>
+    const visibleFolders = Array.from(folderMap.values())
+        .map(f => ({
+            ...f,
+            matchingItems: f.items.filter(matchesStatusFilter)
+        }))
+        .filter(f => f.matchingItems.length > 0);
 
-            <div>
-                <input type="text" class="depot-note-input"
-                       placeholder="Eigene Notiz / Eselsbrücke ergänzen..."
-                       value="${escapeDepotHtml(item.user_note)}"
-                       onchange="updateDepotItemNote('${safeIdJs}', this.value)">
-                <div class="depot-card-actions" style="margin-top: 8px;">
-                    <button type="button" class="depot-toggle-btn" onclick="toggleDepotItemMastered('${safeIdJs}')">
-                        ${item.is_mastered ? '↺ Zurück zu Offen' : '✓ Als gelernt markieren'}
-                    </button>
-                    <button type="button" class="depot-delete-btn" onclick="deleteDepotItem('${safeIdJs}')" title="Eintrag löschen">🗑️</button>
+    if (visibleFolders.length === 0) {
+        container.innerHTML = `
+            <div class="dv-empty-card">
+                <div style="font-size:2rem; margin-bottom:8px;">${currentDepotFilter === 'open' ? '🏆' : '📂'}</div>
+                <div style="font-weight:800; color:var(--text-main); font-size:0.98rem; margin-bottom:6px;">
+                    ${currentDepotFilter === 'open'
+                        ? 'Stark! Alle gespeicherten Lernlücken sind aktuell gemeistert.'
+                        : 'Noch keine gemeisterten Einträge in dieser Ansicht.'}
                 </div>
+                <div style="font-size:0.82rem; margin-bottom:14px;">
+                    Du hast insgesamt ${allItems.length} Einträge in ${folderMap.size} Themengebiet-Ordnern gespeichert.
+                </div>
+                <button type="button" class="action-btn secondary btn-sm" onclick="setDepotFilter('all')">
+                    Alle ${folderMap.size} Themen-Ordner anzeigen
+                </button>
             </div>
-        </div>
-    `;
+        `;
+        return;
+    }
+
+    // Nach Fachbereich (Überordner) gruppieren
+    const superOrder = typeof getSuperFolderOrder === 'function' ? [...getSuperFolderOrder(), 'Persönliche Notizen'] : ['Allgemein', 'Persönliche Notizen'];
+    const bySuper = new Map();
+    visibleFolders.forEach(f => {
+        const sName = f.meta.superFolder || 'Allgemein';
+        if (!bySuper.has(sName)) bySuper.set(sName, []);
+        bySuper.get(sName).push(f);
+    });
+
+    const sortedSuperEntries = Array.from(bySuper.entries()).sort((a, b) => {
+        const idxA = superOrder.indexOf(a[0]);
+        const idxB = superOrder.indexOf(b[0]);
+        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+        if (idxA !== -1) return -1;
+        if (idxB !== -1) return 1;
+        return a[0].localeCompare(b[0], 'de');
+    });
+
+    const showSuperHeaders = sortedSuperEntries.length > 1;
+
+    container.innerHTML = sortedSuperEntries.map(([superTitle, folders]) => {
+        folders.sort((a, b) => {
+            if (currentDepotFilter === 'open' && b.openCount !== a.openCount) return b.openCount - a.openCount;
+            if (b.matchingItems.length !== a.matchingItems.length) return b.matchingItems.length - a.matchingItems.length;
+            return a.parsedLabel.title.localeCompare(b.parsedLabel.title, 'de');
+        });
+
+        const totalMatchingInSuper = folders.reduce((acc, f) => acc + f.matchingItems.length, 0);
+        const accentColor = folders[0]?.meta?.color || '#38bdf8';
+
+        const cardsHtml = folders.map(f => {
+            const total = f.items.length;
+            const pct = total > 0 ? Math.round((f.masteredCount / total) * 100) : 0;
+            const latest = f.matchingItems[0] || f.items[0];
+            const previewText = latest
+                ? (latest.cue_context ? `${latest.cue_context}: ${latest.highlighted_text}` : latest.highlighted_text)
+                : '';
+            const safeFolderJs = escapeJsAttr(f.name);
+            const allMastered = f.openCount === 0;
+
+            return `
+                <div class="dv-folder-card ${allMastered ? 'is-all-mastered' : ''}"
+                     style="--dv-accent:${f.meta.color}; --dv-accent-soft:${f.meta.soft}; --dv-accent-border:${f.meta.border};"
+                     role="button"
+                     tabindex="0"
+                     onclick="window.openDepotFolder('${safeFolderJs}')"
+                     onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.openDepotFolder('${safeFolderJs}');}"
+                     title="Ordner „${escapeDepotHtml(f.name)}“ öffnen">
+
+                    <div class="dv-folder-top">
+                        <div class="dv-folder-icon-badge">${f.meta.icon}</div>
+                        <div class="dv-folder-badges">
+                            ${f.openCount > 0
+                                ? `<span class="dv-status-chip is-open">● ${f.openCount} offen</span>`
+                                : `<span class="dv-status-chip is-done">✓ Alles sitzt</span>`
+                            }
+                        </div>
+                    </div>
+
+                    <div class="dv-folder-title-wrap">
+                        ${f.parsedLabel.code ? `<span class="dv-code-pill">${escapeDepotHtml(f.parsedLabel.code)}</span>` : ''}
+                        <h3 class="dv-folder-title">${escapeDepotHtml(f.parsedLabel.title)}</h3>
+                    </div>
+
+                    ${previewText ? `<div class="dv-folder-preview">${escapeDepotHtml(previewText)}</div>` : ''}
+
+                    <div class="dv-folder-progress-wrap">
+                        <div class="dv-folder-progress-meta">
+                            <span>${f.masteredCount} / ${total} gemeistert</span>
+                            <span style="font-family:'JetBrains Mono', monospace;">${pct}%</span>
+                        </div>
+                        <div class="dv-folder-progress-track">
+                            <div class="dv-folder-progress-fill" style="width:${pct}%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="dv-folder-footer">
+                        <span class="dv-folder-open-cta">
+                            Ordner öffnen (${f.matchingItems.length}) →
+                        </span>
+                        ${f.openCount > 0 ? `
+                            <button type="button"
+                                    class="dv-folder-quiz-mini-btn"
+                                    onclick="event.stopPropagation(); generateDepotQuizWithAI('${safeFolderJs}')"
+                                    title="KI-Prüfung direkt für dieses Themengebiet starten">
+                                ✨ Quiz
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <section class="dv-super-section">
+                ${showSuperHeaders ? `
+                    <div class="dv-super-heading">
+                        <div class="dv-super-heading-left">
+                            <span class="dv-super-dot" style="background:${accentColor};"></span>
+                            <span>${escapeDepotHtml(superTitle)}</span>
+                        </div>
+                        <span class="dv-super-count">${folders.length} ${folders.length === 1 ? 'Ordner' : 'Ordner'} · ${totalMatchingInSuper} ${totalMatchingInSuper === 1 ? 'Eintrag' : 'Einträge'}</span>
+                    </div>
+                ` : ''}
+                <div class="dv-folders-grid">
+                    ${cardsHtml}
+                </div>
+            </section>
+        `;
     }).join('');
 }
 
-// KI-Prüfungs-Generator aus dem Lern-Depot
+// KI-Prüfungs-Generator aus dem Lern-Depot (unterstützt optionalen Ordner-Fokus)
 function closeDepotQuizArena() {
     const arena = document.getElementById('depot-quiz-arena');
     if (arena) arena.classList.add('hidden');
 }
 
-async function generateDepotQuizWithAI() {
+async function generateDepotQuizWithAI(forcedCategory = null) {
     const allItems = getLocalDepot();
     const categorySelect = document.getElementById('depot-category-select');
-    const selectedCat = categorySelect ? categorySelect.value : 'ALL';
+    const selectedCat = (typeof forcedCategory === 'string' && forcedCategory.trim())
+        ? forcedCategory.trim()
+        : (activeDepotFolder || (categorySelect ? categorySelect.value : 'ALL'));
 
-    let targetItems = allItems.filter(item => !item.is_mastered && (selectedCat === 'ALL' || item.category === selectedCat));
+    let targetItems = allItems.filter(item => !item.is_mastered && (selectedCat === 'ALL' || (item.category || 'Allgemein').trim() === selectedCat));
 
     if (targetItems.length === 0) {
         targetItems = allItems.filter(item => !item.is_mastered);
@@ -7399,8 +8668,10 @@ async function generateDepotQuizWithAI() {
     if (!arena || !body) return;
 
     arena.classList.remove('hidden');
+    arena.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     if (btn) btn.disabled = true;
-    if (subtitle) subtitle.textContent = `Analysiere ${sampledItems.length} offene Lernlücken und konstruiere klinische Prüfungsfragen...`;
+    const scopeLabel = selectedCat !== 'ALL' ? ` (Ordner: ${selectedCat})` : '';
+    if (subtitle) subtitle.textContent = `Analysiere ${sampledItems.length} offene Lernlücken${scopeLabel} und konstruiere klinische Prüfungsfragen...`;
 
     body.innerHTML = `
         <div class="skeleton" style="height: 110px; width: 100%;"></div>
@@ -7414,13 +8685,13 @@ async function generateDepotQuizWithAI() {
     try {
         const questions = await fetchQuizFromGeminiEndpoint(notesContext);
         currentDepotQuizQuestions = questions;
-        if (subtitle) subtitle.textContent = `${questions.length} klinische Fragen aus deinen offenen Lernlücken bereit:`;
+        if (subtitle) subtitle.textContent = `${questions.length} klinische Fragen aus deinen offenen Lernlücken${scopeLabel} bereit:`;
         renderDepotQuizQuestions(questions);
     } catch (err) {
         console.warn('KI-Endpunkt nicht erreichbar, nutze intelligenten lokalen Recall-Generator:', err);
         const fallbackQuestions = buildLocalFallbackQuiz(sampledItems);
         currentDepotQuizQuestions = fallbackQuestions;
-        if (subtitle) subtitle.textContent = `${fallbackQuestions.length} Active-Recall-Fragen (Offline-Modus) bereit:`;
+        if (subtitle) subtitle.textContent = `${fallbackQuestions.length} Active-Recall-Fragen (Offline-Modus)${scopeLabel} bereit:`;
         renderDepotQuizQuestions(fallbackQuestions);
     } finally {
         if (btn) btn.disabled = false;
