@@ -1,11 +1,12 @@
 /**
- * MedCheck – Klinik-Duell Module V4.0 (Quizduell Edition)
+ * MedCheck – Klinik-Duell Module V4.1 (Quizduell Edition – Adaptive Multi-Device Viewport Engine)
  * Features:
  *  - Authentischer Quizduell-Look: Kobaltblau-Sunburst-Arena, 3D-Glanz-Kacheln, interaktives Kategorie-Tortenrad
- *  - 1:1 Quizduell-Screens: Lobby, Scoreboard (Avatar-Duell + 5 Runden), SVG-Kategorierad, Frage-Arena mit Bottom-Timer
+ *  - Adaptive Multi-Device Viewport Engine: Passt sich automatisch an PC, Laptop, Tablet & Smartphone (Hoch- & Querformat) an
+ *  - Live ResizeObserver + CSS-Variablen (--qd-stage-h, --qd-wheel-size) + 2-Spalten-Desktop-Lobby + Landscape-Split + 1-Klick-Vollbild
  *  - WebAudio Sound-Engine (klick, richtig, falsch, sieg) mit Mute-Toggle (Zero Dependencies)
  *  - 100 % kompatibel mit Supabase (`duel_matches`), Leitner-SRS, Lern-Depot, XP-System & 3 Bot-Stufen
- *  - Deterministischer State-Reconciler, interaktiver Runden-Inspektor & Tastatursteuerung (1-4 / A-D / Space)
+ *  - Deterministischer State-Reconciler, interaktiver Runden-Inspektor & Tastatursteuerung (1-4 / A-D / Space / Esc)
  */
 
 (function () {
@@ -311,7 +312,12 @@
         keyboardBound: false,
         soundEnabled: true,
         audioCtx: null,
-        isSubmittingRound: false
+        isSubmittingRound: false,
+        isFullscreen: false,
+        viewportBound: false,
+        resizeObserver: null,
+        viewVisibilityObserver: null,
+        viewportRafId: null
     };
 
     try {
@@ -371,33 +377,148 @@
             localStorage.setItem(SOUND_STORAGE_KEY, state.soundEnabled ? '1' : '0');
         } catch (_e) {}
         if (state.soundEnabled) playDuelSound('pick');
-        render();
+
+        const btn = document.getElementById('qd-sound-toggle-btn');
+        if (btn) {
+            btn.textContent = state.soundEnabled ? '🔊' : '🔇';
+            btn.title = state.soundEnabled ? 'Ton ausschalten' : 'Ton einschalten';
+        }
     }
 
     function injectQuizduellStyles() {
-        if (document.getElementById('mc-klinikduell-qd-v4-styles')) return;
+        if (document.getElementById('mc-klinikduell-qd-v41-styles')) return;
+        const legacy = document.getElementById('mc-klinikduell-qd-v4-styles');
+        if (legacy) legacy.remove();
+
         const style = document.createElement('style');
-        style.id = 'mc-klinikduell-qd-v4-styles';
+        style.id = 'mc-klinikduell-qd-v41-styles';
         style.textContent = `
             /* ==================================================================
-               KLINIK-DUELL V4.0 – AUTHENTISCHER QUIZ-DUELL LOOK (ISOLIERT)
+               KLINIK-DUELL V4.1 – ADAPTIVE QUIZ-DUELL ENGINE (PC / LAPTOP / TABLET / MOBILE)
                ================================================================== */
             #duel-view.qd-host-panel {
                 padding: 0 !important;
+                margin: 0 !important;
                 background: transparent !important;
                 border: none !important;
                 box-shadow: none !important;
                 backdrop-filter: none !important;
                 -webkit-backdrop-filter: none !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                min-width: 0 !important;
             }
 
+            /* --- MEDCHECK SHELL-INTEGRATION AUF MOBILE & TABLET (<= 1024px) --- */
+            @media screen and (max-width: 1024px) {
+                body.mc-duel-active .bento-topbar,
+                body:has(#duel-view:not(.hidden)) .bento-topbar {
+                    flex-wrap: nowrap !important;
+                    align-items: center !important;
+                    justify-content: space-between !important;
+                    min-height: calc(40px + env(safe-area-inset-top, 0px)) !important;
+                    padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px 8px !important;
+                    gap: 6px !important;
+                }
+
+                body.mc-duel-active .bento-topbar-left,
+                body:has(#duel-view:not(.hidden)) .bento-topbar-left {
+                    width: auto !important;
+                    flex: 0 0 auto !important;
+                }
+
+                body.mc-duel-active .bento-global-search-pill,
+                body:has(#duel-view:not(.hidden)) .bento-global-search-pill {
+                    display: none !important;
+                }
+
+                body.mc-duel-active .bento-topbar .menu-toggle,
+                body:has(#duel-view:not(.hidden)) .bento-topbar .menu-toggle {
+                    width: 34px !important;
+                    height: 34px !important;
+                    min-width: 34px !important;
+                    min-height: 34px !important;
+                }
+
+                body.mc-duel-active .bento-topbar .user-hud,
+                body:has(#duel-view:not(.hidden)) .bento-topbar .user-hud {
+                    width: auto !important;
+                    flex: 0 1 auto !important;
+                    justify-content: flex-end !important;
+                    gap: 5px !important;
+                    padding-bottom: 0 !important;
+                }
+
+                body.mc-duel-active .bento-icon-circle-btn,
+                body:has(#duel-view:not(.hidden)) .bento-icon-circle-btn {
+                    width: 30px !important;
+                    height: 30px !important;
+                }
+
+                body.mc-duel-active .bento-topbar .hud-stat,
+                body:has(#duel-view:not(.hidden)) .bento-topbar .hud-stat {
+                    height: 28px !important;
+                    padding: 0 7px !important;
+                    font-size: 0.7rem !important;
+                }
+
+                body.mc-duel-active .main-wrapper,
+                body:has(#duel-view:not(.hidden)) .main-wrapper {
+                    overflow: hidden !important;
+                    padding-top: 0 !important;
+                    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+                    padding-left: env(safe-area-inset-left, 0px) !important;
+                    padding-right: env(safe-area-inset-right, 0px) !important;
+                    display: flex !important;
+                    flex-direction: column !important;
+                    height: 100dvh !important;
+                }
+
+                body.mc-duel-active .bento-center-workspace .content-body,
+                body:has(#duel-view:not(.hidden)) .bento-center-workspace .content-body,
+                body.mc-duel-active .content-body,
+                body:has(#duel-view:not(.hidden)) .content-body {
+                    flex: 1 1 auto !important;
+                    min-height: 0 !important;
+                    display: flex !important;
+                    flex-direction: column !important;
+                    padding: 4px 6px calc(6px + env(safe-area-inset-bottom, 0px)) 6px !important;
+                    gap: 0 !important;
+                    overflow: hidden !important;
+                }
+
+                body.mc-duel-active .content-body > div,
+                body:has(#duel-view:not(.hidden)) .content-body > div {
+                    flex: 1 1 auto !important;
+                    min-height: 0 !important;
+                    display: flex !important;
+                    flex-direction: column !important;
+                    height: 100% !important;
+                    gap: 0 !important;
+                }
+
+                #duel-view.qd-host-panel {
+                    flex: 1 1 auto !important;
+                    min-height: 0 !important;
+                    height: 100% !important;
+                    display: flex !important;
+                    flex-direction: column !important;
+                    overflow: hidden !important;
+                }
+            }
+
+            /* --- HAUPT-STAGE (PASST SICH DYNAMISCH AN JEDEN VIEWPORT AN) --- */
             .qd-stage {
+                --qd-stage-h: clamp(520px, calc(100dvh - 104px), 880px);
+                --qd-wheel-size: clamp(210px, min(42vh, 66vw), 360px);
                 position: relative;
                 width: 100%;
-                max-width: 780px;
-                min-height: 620px;
+                max-width: min(1080px, 100%);
+                height: var(--qd-stage-h);
+                max-height: var(--qd-stage-h);
+                min-height: 0;
                 margin: 0 auto;
-                border-radius: 22px;
+                border-radius: 20px;
                 overflow: hidden;
                 display: flex;
                 flex-direction: column;
@@ -409,6 +530,23 @@
                     inset 0 1px 0 rgba(255, 255, 255, 0.25);
                 font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
                 isolation: isolate;
+                box-sizing: border-box;
+            }
+
+            .qd-stage.is-fullscreen {
+                position: fixed !important;
+                inset: 0 !important;
+                width: 100vw !important;
+                max-width: 100vw !important;
+                height: 100dvh !important;
+                max-height: 100dvh !important;
+                border-radius: 0 !important;
+                border: none !important;
+                z-index: 9500 !important;
+                padding-top: env(safe-area-inset-top, 0px);
+                padding-bottom: env(safe-area-inset-bottom, 0px);
+                padding-left: env(safe-area-inset-left, 0px);
+                padding-right: env(safe-area-inset-right, 0px);
             }
 
             /* Quizduell Sunburst-Strahlen im Hintergrund */
@@ -430,13 +568,14 @@
                 z-index: 1;
             }
 
-            /* --- TOP NAVBAR (WIE QUIZ-DUELL HEADER) --- */
+            /* --- TOP NAVBAR (FIXIERT OBEN) --- */
             .qd-navbar {
+                flex: 0 0 auto;
                 display: grid;
-                grid-template-columns: 46px 1fr auto;
+                grid-template-columns: 44px 1fr auto;
                 align-items: center;
-                gap: 10px;
-                padding: 12px 16px;
+                gap: 8px;
+                padding: 10px 14px;
                 background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(12, 74, 120, 0.24) 100%);
                 border-bottom: 1px solid rgba(255, 255, 255, 0.18);
                 box-shadow: 0 2px 10px rgba(6, 36, 64, 0.18);
@@ -444,7 +583,7 @@
 
             .qd-nav-brand {
                 text-align: center;
-                font-size: clamp(1.25rem, 2.5vw, 1.55rem);
+                font-size: clamp(1.12rem, 2.2vw, 1.5rem);
                 font-weight: 900;
                 letter-spacing: -0.02em;
                 color: #ffffff;
@@ -454,13 +593,13 @@
             }
 
             .qd-nav-btn {
-                width: 38px;
-                height: 36px;
+                width: 36px;
+                height: 34px;
                 border-radius: 10px;
                 border: 1.5px solid rgba(255, 255, 255, 0.28);
                 background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(14, 96, 150, 0.45) 100%);
                 color: #ffffff;
-                font-size: 1rem;
+                font-size: 0.95rem;
                 font-weight: 800;
                 cursor: pointer;
                 display: inline-flex;
@@ -468,6 +607,7 @@
                 justify-content: center;
                 box-shadow: 0 3px 0 rgba(7, 45, 78, 0.42);
                 transition: transform 0.12s ease, background 0.15s ease;
+                touch-action: manipulation;
             }
 
             .qd-nav-btn:hover {
@@ -487,31 +627,44 @@
                 justify-content: flex-end;
             }
 
+            /* Scrollbarer Innenbereich: nur wenn nötig (z. B. lange Lobby / Inspektor / Erklärung) */
             .qd-body {
-                flex: 1;
+                flex: 1 1 auto;
+                min-height: 0;
                 display: flex;
                 flex-direction: column;
-                padding: 18px 20px 22px 20px;
-                gap: 16px;
+                padding: clamp(10px, 1.8vh, 18px) clamp(12px, 2vw, 22px) clamp(12px, 2vh, 20px);
+                gap: clamp(10px, 1.6vh, 16px);
+                overflow-y: auto;
+                overflow-x: hidden;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-y: contain;
             }
 
-            /* --- GLOSSY 3D BUTTONS (QUIZDUELL SIGNATURE) --- */
+            .qd-body::-webkit-scrollbar { width: 6px; }
+            .qd-body::-webkit-scrollbar-track { background: rgba(6, 36, 62, 0.25); }
+            .qd-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 999px; }
+
+            /* --- GLOSSY 3D BUTTONS --- */
             .qd-3d-btn {
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                gap: 8px;
-                padding: 12px 22px;
+                gap: 7px;
+                padding: 11px 20px;
+                min-height: 42px;
                 border-radius: 12px;
                 border: 1.5px solid rgba(255, 255, 255, 0.35);
                 font-family: inherit;
-                font-size: 0.94rem;
+                font-size: 0.9rem;
                 font-weight: 900;
                 letter-spacing: 0.02em;
                 color: #ffffff;
                 text-shadow: 0 1.5px 2px rgba(0, 0, 0, 0.28);
                 cursor: pointer;
+                touch-action: manipulation;
                 transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.12s ease;
+                white-space: nowrap;
             }
 
             .qd-3d-btn:hover:not(:disabled) {
@@ -554,8 +707,8 @@
             }
 
             .qd-3d-btn.is-lg {
-                font-size: 1.04rem;
-                padding: 13px 30px;
+                font-size: clamp(0.92rem, 1.8vw, 1.04rem);
+                padding: 12px 26px;
                 text-transform: uppercase;
             }
 
@@ -578,19 +731,20 @@
             }
 
             /* ==================================================================
-               SCREEN 0: LOBBY
+               SCREEN 0: LOBBY (1-SPALTIG MOBIL, 2-SPALTIG AUF BREITEM PC/TABLET)
                ================================================================== */
             .qd-lobby-account-strip {
+                flex: 0 0 auto;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
                 flex-wrap: wrap;
-                gap: 8px;
-                padding: 9px 14px;
+                gap: 6px 12px;
+                padding: 8px 13px;
                 border-radius: 12px;
                 background: rgba(7, 50, 84, 0.45);
                 border: 1px solid rgba(255, 255, 255, 0.18);
-                font-size: 0.78rem;
+                font-size: 0.77rem;
             }
 
             .qd-lobby-pill-meta {
@@ -599,16 +753,42 @@
                 gap: 6px;
                 font-weight: 700;
                 color: #e0f2fe;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            .qd-lobby-grid {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                flex: 1 1 auto;
+                min-height: 0;
+            }
+
+            .qd-lobby-col-setup,
+            .qd-lobby-col-matches {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                min-width: 0;
+            }
+
+            /* Auf breiten Desktops / iPad Landscape: elegantes 2-Spalten-Dashboard */
+            .qd-stage.is-wide-desktop .qd-lobby-grid {
+                display: grid;
+                grid-template-columns: minmax(300px, 0.92fr) minmax(360px, 1.25fr);
+                align-items: start;
+                gap: 16px;
             }
 
             .qd-lobby-card {
                 background: rgba(7, 48, 82, 0.42);
                 border: 1.5px solid rgba(255, 255, 255, 0.18);
-                border-radius: 16px;
-                padding: 15px 16px;
+                border-radius: 15px;
+                padding: 13px 15px;
                 display: flex;
                 flex-direction: column;
-                gap: 12px;
+                gap: 11px;
                 box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
             }
 
@@ -617,7 +797,7 @@
                 align-items: center;
                 justify-content: space-between;
                 gap: 8px;
-                font-size: 0.76rem;
+                font-size: 0.74rem;
                 font-weight: 900;
                 letter-spacing: 0.08em;
                 text-transform: uppercase;
@@ -632,8 +812,8 @@
             }
 
             .qd-input-wrap {
-                flex: 1;
-                min-width: 210px;
+                flex: 1 1 190px;
+                min-width: 0;
                 position: relative;
                 display: flex;
                 align-items: center;
@@ -641,7 +821,7 @@
 
             .qd-input-icon {
                 position: absolute;
-                left: 12px;
+                left: 11px;
                 font-size: 0.92rem;
                 pointer-events: none;
                 z-index: 2;
@@ -649,7 +829,7 @@
 
             .qd-input {
                 width: 100%;
-                padding: 10px 12px 10px 36px !important;
+                padding: 10px 12px 10px 35px !important;
                 border-radius: 11px !important;
                 border: 2px solid rgba(255, 255, 255, 0.7) !important;
                 background: #ffffff !important;
@@ -661,9 +841,7 @@
                 box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.08) !important;
             }
 
-            .qd-input::placeholder {
-                color: #64748b !important;
-            }
+            .qd-input::placeholder { color: #64748b !important; }
 
             .qd-input:focus {
                 border-color: #8ae031 !important;
@@ -674,15 +852,15 @@
                 display: flex;
                 flex-wrap: wrap;
                 gap: 8px;
-                align-items: center;
+                align-items: stretch;
                 padding-top: 10px;
                 border-top: 1px dashed rgba(255, 255, 255, 0.18);
             }
 
             .qd-select {
-                flex: 1;
-                min-width: 185px;
-                padding: 9px 12px !important;
+                flex: 1 1 170px;
+                min-width: 0;
+                padding: 9px 11px !important;
                 border-radius: 10px !important;
                 border: 2px solid rgba(255, 255, 255, 0.65) !important;
                 background: #ffffff !important;
@@ -717,20 +895,20 @@
                 transform: translateY(-1px);
             }
 
-            /* Match-Karten in der Lobby */
+            /* Match-Liste */
             .qd-match-list {
                 display: flex;
                 flex-direction: column;
-                gap: 9px;
+                gap: 8px;
             }
 
             .qd-match-row {
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                gap: 12px;
-                padding: 11px 14px;
-                border-radius: 14px;
+                gap: 10px;
+                padding: 10px 12px;
+                border-radius: 13px;
                 background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(11, 70, 114, 0.52) 100%);
                 border: 1.5px solid rgba(255, 255, 255, 0.22);
                 cursor: pointer;
@@ -751,19 +929,19 @@
             .qd-match-row-left {
                 display: flex;
                 align-items: center;
-                gap: 11px;
+                gap: 10px;
                 min-width: 0;
                 flex: 1;
             }
 
             .qd-mini-avatar {
-                width: 42px;
-                height: 42px;
+                width: 40px;
+                height: 40px;
                 border-radius: 50%;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 1.35rem;
+                font-size: 1.3rem;
                 border: 2.5px solid rgba(255, 255, 255, 0.88);
                 box-shadow: 0 3px 8px rgba(0, 0, 0, 0.28);
                 flex-shrink: 0;
@@ -777,7 +955,7 @@
             }
 
             .qd-match-opp-name {
-                font-size: 0.94rem;
+                font-size: 0.92rem;
                 font-weight: 800;
                 color: #ffffff;
                 white-space: nowrap;
@@ -786,7 +964,7 @@
             }
 
             .qd-match-subline {
-                font-size: 0.74rem;
+                font-size: 0.72rem;
                 font-weight: 700;
                 color: #bae6fd;
                 display: flex;
@@ -795,23 +973,21 @@
                 flex-wrap: wrap;
             }
 
-            .qd-match-subline.is-turn {
-                color: #bef264;
-            }
+            .qd-match-subline.is-turn { color: #bef264; }
 
             .qd-match-row-right {
                 display: flex;
                 align-items: center;
-                gap: 10px;
+                gap: 8px;
                 flex-shrink: 0;
             }
 
             .qd-score-chip {
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 1.05rem;
+                font-size: 0.98rem;
                 font-weight: 900;
-                padding: 5px 11px;
-                border-radius: 10px;
+                padding: 4px 10px;
+                border-radius: 9px;
                 background: rgba(5, 36, 64, 0.56);
                 border: 1px solid rgba(255, 255, 255, 0.22);
                 color: #ffffff;
@@ -819,7 +995,7 @@
             }
 
             .qd-status-pill {
-                font-size: 0.68rem;
+                font-size: 0.66rem;
                 font-weight: 900;
                 text-transform: uppercase;
                 letter-spacing: 0.04em;
@@ -857,24 +1033,35 @@
 
             .qd-empty-box {
                 text-align: center;
-                padding: 24px 16px;
+                padding: 20px 14px;
                 border-radius: 12px;
                 border: 1.5px dashed rgba(255, 255, 255, 0.28);
                 background: rgba(6, 44, 76, 0.28);
                 color: #e0f2fe;
-                font-size: 0.85rem;
+                font-size: 0.84rem;
                 line-height: 1.5;
             }
 
             /* ==================================================================
-               SCREEN 3: MATCH OVERVIEW / SCOREBOARD (1:1 RECHTER SCREENSHOT)
+               SCREEN 3: MATCH OVERVIEW / SCOREBOARD
                ================================================================== */
+            .qd-overview-inner {
+                width: 100%;
+                max-width: 740px;
+                margin: 0 auto;
+                flex: 1 1 auto;
+                display: flex;
+                flex-direction: column;
+                gap: clamp(8px, 1.5vh, 14px);
+            }
+
             .qd-hero-score {
+                flex: 0 0 auto;
                 display: grid;
                 grid-template-columns: 1fr auto 1fr;
                 align-items: center;
-                gap: 12px;
-                padding: 10px 6px 6px 6px;
+                gap: 10px;
+                padding: 4px 4px 2px 4px;
                 text-align: center;
             }
 
@@ -882,24 +1069,24 @@
                 display: flex;
                 flex-direction: column;
                 align-items: center;
-                gap: 6px;
+                gap: 4px;
                 min-width: 0;
             }
 
             .qd-avatar-lg {
-                width: 68px;
-                height: 68px;
+                width: clamp(50px, 8.5vh, 68px);
+                height: clamp(50px, 8.5vh, 68px);
                 border-radius: 50%;
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 2.15rem;
+                font-size: clamp(1.55rem, 3.2vh, 2.15rem);
                 border: 3px solid rgba(255, 255, 255, 0.92);
                 box-shadow: 0 8px 18px rgba(4, 30, 56, 0.42), inset 0 2px 4px rgba(255, 255, 255, 0.35);
             }
 
             .qd-hero-name {
-                font-size: 0.96rem;
+                font-size: clamp(0.84rem, 1.6vw, 0.96rem);
                 font-weight: 800;
                 color: #ffffff;
                 text-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
@@ -911,7 +1098,7 @@
 
             .qd-hero-time {
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 0.7rem;
+                font-size: 0.68rem;
                 color: #bae6fd;
                 opacity: 0.9;
             }
@@ -920,8 +1107,8 @@
                 display: flex;
                 align-items: center;
                 justify-content: center;
-                gap: 10px;
-                font-size: clamp(2.3rem, 5.5vw, 3.25rem);
+                gap: 8px;
+                font-size: clamp(2rem, 5vh, 3.2rem);
                 font-weight: 900;
                 line-height: 1;
                 color: #ffffff;
@@ -936,9 +1123,9 @@
 
             .qd-result-banner {
                 text-align: center;
-                padding: 8px 14px;
+                padding: 7px 14px;
                 border-radius: 12px;
-                font-size: 0.86rem;
+                font-size: 0.84rem;
                 font-weight: 800;
                 background: rgba(7, 46, 80, 0.5);
                 border: 1px solid rgba(255, 255, 255, 0.24);
@@ -964,26 +1151,17 @@
 
             .qd-round-row {
                 display: grid;
-                grid-template-columns: 1fr minmax(126px, 1.05fr) 1fr;
+                grid-template-columns: 1fr minmax(112px, 1.08fr) 1fr;
                 align-items: center;
-                gap: 10px;
-                padding: 12px 14px;
+                gap: 8px;
+                padding: clamp(7px, 1.35vh, 12px) 12px;
                 border-bottom: 1px solid rgba(255, 255, 255, 0.14);
                 transition: background 0.15s ease;
             }
 
-            .qd-round-row:last-child {
-                border-bottom: none;
-            }
-
-            .qd-round-row.is-clickable {
-                cursor: pointer;
-            }
-
-            .qd-round-row.is-clickable:hover {
-                background: rgba(255, 255, 255, 0.09);
-            }
-
+            .qd-round-row:last-child { border-bottom: none; }
+            .qd-round-row.is-clickable { cursor: pointer; }
+            .qd-round-row.is-clickable:hover { background: rgba(255, 255, 255, 0.09); }
             .qd-round-row.is-active-round {
                 background: rgba(255, 255, 255, 0.12);
                 box-shadow: inset 3px 0 0 #8ae031;
@@ -992,26 +1170,20 @@
             .qd-tiles-group {
                 display: flex;
                 align-items: center;
-                gap: 6px;
+                gap: 5px;
             }
 
-            .qd-tiles-group.is-left {
-                justify-content: flex-end;
-            }
+            .qd-tiles-group.is-left { justify-content: flex-end; }
+            .qd-tiles-group.is-right { justify-content: flex-start; }
 
-            .qd-tiles-group.is-right {
-                justify-content: flex-start;
-            }
-
-            /* 1:1 Quizduell rechteckige 3D-Glanz-Kacheln */
             .qd-tile {
-                width: 40px;
-                height: 26px;
+                width: clamp(26px, 4.8vw, 40px);
+                height: clamp(20px, 3vh, 26px);
                 border-radius: 6px;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                font-size: 0.78rem;
+                font-size: 0.74rem;
                 font-weight: 900;
                 position: relative;
                 box-sizing: border-box;
@@ -1056,12 +1228,12 @@
                 flex-direction: column;
                 align-items: center;
                 text-align: center;
-                gap: 2px;
+                gap: 1px;
                 min-width: 0;
             }
 
             .qd-round-num {
-                font-size: 0.7rem;
+                font-size: 0.68rem;
                 font-weight: 900;
                 letter-spacing: 0.06em;
                 text-transform: uppercase;
@@ -1069,15 +1241,15 @@
             }
 
             .qd-round-cat {
-                font-size: 0.74rem;
+                font-size: 0.72rem;
                 font-weight: 600;
                 color: #e0f2fe;
-                line-height: 1.2;
+                line-height: 1.18;
                 word-break: break-word;
             }
 
             .qd-round-inspect-tag {
-                font-size: 0.64rem;
+                font-size: 0.62rem;
                 color: #bae6fd;
                 opacity: 0.85;
             }
@@ -1085,11 +1257,11 @@
             /* Aufklappbarer Runden-Inspektor */
             .qd-inspector-drawer {
                 background: rgba(6, 36, 62, 0.76);
-                padding: 14px 16px;
+                padding: 12px 14px;
                 border-bottom: 1px solid rgba(255, 255, 255, 0.16);
                 display: flex;
                 flex-direction: column;
-                gap: 10px;
+                gap: 9px;
                 animation: qdFadeSlide 0.2s ease-out both;
             }
 
@@ -1097,7 +1269,7 @@
                 background: #f3f6f9;
                 color: #0f172a;
                 border-radius: 12px;
-                padding: 12px 14px;
+                padding: 11px 13px;
                 box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
                 display: flex;
                 flex-direction: column;
@@ -1105,14 +1277,14 @@
             }
 
             .qd-inspector-q {
-                font-size: 0.86rem;
+                font-size: 0.84rem;
                 font-weight: 800;
                 color: #0f172a;
                 line-height: 1.4;
             }
 
             .qd-inspector-correct {
-                font-size: 0.8rem;
+                font-size: 0.78rem;
                 font-weight: 800;
                 color: #15803d;
             }
@@ -1120,13 +1292,13 @@
             .qd-inspector-compare {
                 display: flex;
                 flex-wrap: wrap;
-                gap: 10px;
-                font-size: 0.76rem;
+                gap: 8px 12px;
+                font-size: 0.75rem;
                 color: #334155;
             }
 
             .qd-inspector-expl {
-                font-size: 0.78rem;
+                font-size: 0.77rem;
                 line-height: 1.48;
                 color: #475569;
                 padding-top: 6px;
@@ -1155,59 +1327,67 @@
                 cursor: default;
             }
 
-            /* Untere Action-Bar im Match-Overview (NOCHMAL / SPIELEN) */
             .qd-bottom-dock {
+                flex: 0 0 auto;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 flex-wrap: wrap;
                 gap: 10px;
                 margin-top: auto;
-                padding-top: 6px;
+                padding-top: 4px;
             }
 
             .qd-waiting-pill {
                 text-align: center;
-                padding: 11px 18px;
+                padding: 10px 16px;
                 border-radius: 12px;
                 background: rgba(6, 42, 72, 0.55);
                 border: 1px solid rgba(255, 255, 255, 0.22);
-                font-size: 0.84rem;
-                line-height: 1.45;
+                font-size: 0.82rem;
+                line-height: 1.42;
                 color: #e0f2fe;
             }
 
             /* ==================================================================
-               SCREEN 2: KATEGORIE-TORTENRAD (1:1 MITTLERER SCREENSHOT)
+               SCREEN 2: KATEGORIE-TORTENRAD (PASST IN JEDEN SCREEN)
                ================================================================== */
             .qd-wheel-screen {
-                flex: 1;
+                flex: 1 1 auto;
+                min-height: 0;
                 display: flex;
                 flex-direction: column;
                 align-items: center;
                 justify-content: center;
                 text-align: center;
-                gap: 10px;
-                padding: 10px 8px 16px 8px;
+                gap: clamp(6px, 1.4vh, 12px);
+                padding: 4px 6px;
+            }
+
+            .qd-wheel-header {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                gap: 4px;
             }
 
             .qd-wheel-kicker {
-                font-size: 1.05rem;
+                font-size: clamp(0.92rem, 1.8vw, 1.08rem);
                 font-weight: 700;
                 color: #e0f2fe;
                 text-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
             }
 
             .qd-wheel-opponent {
-                font-size: clamp(1.45rem, 3.5vw, 2rem);
+                font-size: clamp(1.3rem, 3.2vw, 1.95rem);
                 font-weight: 900;
                 color: #ffffff;
-                margin: -4px 0 4px 0;
+                line-height: 1.12;
                 text-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
             }
 
             .qd-wheel-subpill {
-                font-size: 0.74rem;
+                font-size: 0.72rem;
                 font-weight: 800;
                 letter-spacing: 0.05em;
                 text-transform: uppercase;
@@ -1216,14 +1396,14 @@
                 background: rgba(5, 38, 66, 0.45);
                 border: 1px solid rgba(255, 255, 255, 0.22);
                 color: #bae6fd;
-                margin-bottom: 6px;
             }
 
             .qd-wheel-bezel {
-                width: min(360px, 84vw);
-                height: min(360px, 84vw);
+                width: var(--qd-wheel-size);
+                height: var(--qd-wheel-size);
+                max-width: 100%;
                 border-radius: 50%;
-                padding: 12px;
+                padding: clamp(8px, 1.8%, 12px);
                 background: radial-gradient(circle at 50% 50%, #093b63 0%, #0c4d7e 72%, #196da8 100%);
                 box-shadow:
                     inset 0 8px 18px rgba(3, 22, 40, 0.65),
@@ -1232,6 +1412,7 @@
                 display: flex;
                 align-items: center;
                 justify-content: center;
+                flex-shrink: 0;
                 animation: qdWheelPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) both;
             }
 
@@ -1246,6 +1427,7 @@
                 cursor: pointer;
                 transform-origin: 180px 180px;
                 transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.16s ease;
+                touch-action: manipulation;
             }
 
             .qd-wheel-slice:hover,
@@ -1255,9 +1437,7 @@
                 outline: none;
             }
 
-            .qd-wheel-slice:active {
-                transform: scale(0.98);
-            }
+            .qd-wheel-slice:active { transform: scale(0.98); }
 
             .qd-wheel-label {
                 fill: #ffffff;
@@ -1270,32 +1450,64 @@
             }
 
             /* ==================================================================
-               SCREEN 1: FRAGE-ARENA (1:1 LINKER SCREENSHOT)
+               SCREEN 1: FRAGE-ARENA (VOLL ANGEPASST AUF HOCH-, QUER- & DESKTOP-FORMAT)
                ================================================================== */
             .qd-arena-top {
+                flex: 0 0 auto;
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                flex-wrap: wrap;
+                flex-wrap: nowrap;
                 gap: 10px;
-                padding: 12px 18px 4px 18px;
+                padding: 10px 16px 6px 16px;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, transparent 100%);
+                border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+            }
+
+            .qd-arena-top-right {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                min-width: 0;
             }
 
             .qd-arena-round-label {
-                font-size: 0.92rem;
+                font-size: clamp(0.78rem, 1.6vw, 0.94rem);
                 font-weight: 800;
                 color: #ffffff;
                 text-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
             }
 
-            /* Weiße Fragenkarte mit farbigem Kategorie-Ribbon oben mittig */
+            .qd-arena-layout {
+                width: 100%;
+                max-width: 820px;
+                margin: 0 auto;
+                flex: 1 1 auto;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                gap: clamp(9px, 1.6vh, 14px);
+            }
+
+            .qd-arena-primary {
+                flex: 1 1 auto;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                gap: clamp(9px, 1.5vh, 14px);
+            }
+
             .qd-question-card {
                 position: relative;
+                flex: 1 1 auto;
                 background: linear-gradient(180deg, #f8fafc 0%, #eaeff4 100%);
                 color: #1e293b;
                 border-radius: 14px;
-                padding: 46px 24px 28px 24px;
-                min-height: 185px;
+                padding: clamp(36px, 5.2vh, 48px) clamp(14px, 2.5vw, 26px) clamp(16px, 2.8vh, 26px);
+                min-height: clamp(112px, 22vh, 210px);
                 display: flex;
                 flex-direction: column;
                 align-items: center;
@@ -1303,15 +1515,15 @@
                 text-align: center;
                 overflow: hidden;
                 box-shadow:
-                    0 6px 0 rgba(7, 46, 80, 0.34),
-                    0 12px 28px rgba(4, 24, 48, 0.25);
+                    0 5px 0 rgba(7, 46, 80, 0.34),
+                    0 12px 26px rgba(4, 24, 48, 0.25);
             }
 
             .qd-question-watermark {
                 position: absolute;
                 right: 12px;
-                bottom: 10px;
-                font-size: 2.3rem;
+                bottom: 8px;
+                font-size: clamp(1.5rem, 3vw, 2.3rem);
                 font-weight: 900;
                 letter-spacing: -0.03em;
                 color: rgba(15, 23, 42, 0.045);
@@ -1325,14 +1537,14 @@
                 top: 0;
                 left: 50%;
                 transform: translateX(-50%);
-                padding: 6px 22px 7px 22px;
+                padding: 5px 20px 6px 20px;
                 border-radius: 0 0 12px 12px;
-                font-size: 0.8rem;
+                font-size: clamp(0.72rem, 1.3vw, 0.82rem);
                 font-weight: 800;
                 color: #ffffff;
                 letter-spacing: 0.01em;
                 box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
-                max-width: 86%;
+                max-width: 88%;
                 white-space: nowrap;
                 overflow: hidden;
                 text-overflow: ellipsis;
@@ -1341,39 +1553,42 @@
             .qd-question-stem {
                 position: relative;
                 z-index: 2;
-                font-size: clamp(0.98rem, 2.1vw, 1.15rem);
+                font-size: clamp(0.9rem, 1.9vw, 1.16rem);
                 font-weight: 700;
-                line-height: 1.5;
+                line-height: 1.46;
                 color: #1e293b;
-                max-width: 58ch;
+                max-width: 60ch;
+                overflow-wrap: anywhere;
             }
 
-            /* 2x2 Anthrazit-Antwort-Kacheln */
             .qd-answers-grid {
+                flex: 0 0 auto;
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 11px;
+                gap: clamp(8px, 1.3vh, 11px);
             }
 
             .qd-answer-btn {
                 position: relative;
-                min-height: 86px;
-                padding: 14px 16px 14px 34px;
+                min-height: clamp(62px, 10.5vh, 92px);
+                padding: 12px 14px 12px 34px;
                 border-radius: 11px;
                 border: 1.5px solid rgba(255, 255, 255, 0.12);
                 background: linear-gradient(180deg, #434950 0%, #31363b 100%);
                 color: #ffffff;
                 font-family: inherit;
-                font-size: 0.88rem;
+                font-size: clamp(0.8rem, 1.45vw, 0.9rem);
                 font-weight: 700;
-                line-height: 1.38;
+                line-height: 1.35;
                 text-align: center;
                 display: flex;
                 align-items: center;
                 justify-content: center;
                 cursor: pointer;
-                box-shadow: 0 4px 0 #1c2024, 0 8px 16px rgba(4, 24, 48, 0.28);
+                touch-action: manipulation;
+                box-shadow: 0 4px 0 #1c2024, 0 6px 14px rgba(4, 24, 48, 0.28);
                 transition: transform 0.12s ease, background 0.16s ease, box-shadow 0.12s ease, opacity 0.2s ease;
+                overflow-wrap: anywhere;
                 word-break: break-word;
             }
 
@@ -1387,19 +1602,17 @@
                 box-shadow: 0 1px 0 #1c2024;
             }
 
-            .qd-answer-btn:disabled {
-                cursor: default;
-            }
+            .qd-answer-btn:disabled { cursor: default; }
 
             .qd-answer-key {
                 position: absolute;
-                top: 8px;
-                left: 10px;
+                top: 7px;
+                left: 8px;
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 0.68rem;
+                font-size: 0.66rem;
                 font-weight: 800;
-                color: rgba(255, 255, 255, 0.55);
-                background: rgba(0, 0, 0, 0.24);
+                color: rgba(255, 255, 255, 0.58);
+                background: rgba(0, 0, 0, 0.26);
                 padding: 1px 6px;
                 border-radius: 5px;
             }
@@ -1420,13 +1633,10 @@
                 animation: qdShakeMiss 0.35s ease-out;
             }
 
-            .qd-answer-btn.is-dimmed {
-                opacity: 0.52;
-            }
+            .qd-answer-btn.is-dimmed { opacity: 0.52; }
 
-            /* Dicker grüner Quizduell-Timerbalken unten */
             .qd-timer-wrap {
-                margin-top: 4px;
+                flex: 0 0 auto;
                 display: flex;
                 align-items: center;
                 gap: 10px;
@@ -1434,7 +1644,7 @@
 
             .qd-timer-track {
                 flex: 1;
-                height: 24px;
+                height: clamp(18px, 2.8vh, 24px);
                 border-radius: 9px;
                 background: rgba(5, 34, 58, 0.62);
                 border: 2px solid rgba(255, 255, 255, 0.26);
@@ -1459,20 +1669,20 @@
 
             .qd-timer-seconds {
                 font-family: 'JetBrains Mono', monospace;
-                font-size: 0.88rem;
+                font-size: 0.86rem;
                 font-weight: 900;
-                min-width: 52px;
+                min-width: 48px;
                 text-align: right;
                 color: #ffffff;
                 text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
             }
 
-            /* Sofort-Feedback-Karte unter dem Timer */
             .qd-feedback-card {
+                flex: 0 0 auto;
                 background: #f8fafc;
                 color: #0f172a;
-                border-radius: 14px;
-                padding: 14px 16px;
+                border-radius: 13px;
+                padding: 13px 15px;
                 box-shadow: 0 8px 22px rgba(4, 24, 48, 0.32);
                 animation: qdFadeSlide 0.22s ease-out both;
             }
@@ -1483,22 +1693,125 @@
                 justify-content: space-between;
                 flex-wrap: wrap;
                 gap: 8px;
-                margin-bottom: 8px;
+                margin-bottom: 6px;
             }
 
-            .qd-feedback-title {
-                font-size: 0.94rem;
-                font-weight: 900;
-            }
-
+            .qd-feedback-title { font-size: 0.92rem; font-weight: 900; }
             .qd-feedback-title.is-correct { color: #15803d; }
             .qd-feedback-title.is-wrong   { color: #b91c1c; }
 
             .qd-feedback-expl {
-                font-size: 0.84rem;
-                line-height: 1.55;
+                font-size: 0.83rem;
+                line-height: 1.5;
                 color: #334155;
-                margin-bottom: 12px;
+                margin-bottom: 10px;
+            }
+
+            /* ==================================================================
+               ADAPTIVE GERÄTE-MODI (GESETZT DURCH VIEWPORT-ENGINE & MEDIA QUERIES)
+               ================================================================== */
+
+            /* 1. Kompakte Höhe (z. B. 13"-Laptop 1280x720 / iPad Landscape) */
+            .qd-stage.is-compact-height .qd-navbar { padding: 7px 12px; }
+            .qd-stage.is-compact-height .qd-body { padding: 9px 14px 11px; gap: 9px; }
+            .qd-stage.is-compact-height .qd-avatar-lg { width: 46px; height: 46px; font-size: 1.45rem; }
+            .qd-stage.is-compact-height .qd-score-big { font-size: 2.1rem; }
+            .qd-stage.is-compact-height .qd-round-row { padding: 6px 10px; }
+            .qd-stage.is-compact-height .qd-tile { height: 20px; }
+            .qd-stage.is-compact-height .qd-question-card { min-height: 104px; padding: 34px 16px 14px; }
+            .qd-stage.is-compact-height .qd-answer-btn { min-height: 58px; padding: 9px 12px 9px 30px; }
+
+            /* 2. Smartphone Querformat (< 500px Höhe, breit): 2-Spalten-Split ohne Scrollen! */
+            .qd-stage.is-phone-landscape .qd-navbar { padding: 5px 10px; }
+            .qd-stage.is-phone-landscape .qd-nav-btn { width: 32px; height: 30px; font-size: 0.85rem; }
+            .qd-stage.is-phone-landscape .qd-body { padding: 7px 10px 8px; gap: 8px; }
+
+            .qd-stage.is-phone-landscape .qd-wheel-screen {
+                flex-direction: row;
+                justify-content: space-evenly;
+                text-align: left;
+                gap: 16px;
+            }
+            .qd-stage.is-phone-landscape .qd-wheel-header {
+                align-items: flex-start;
+                max-width: 44%;
+            }
+
+            .qd-stage.is-phone-landscape .qd-arena-primary {
+                display: grid;
+                grid-template-columns: 1fr 1.15fr;
+                gap: 10px;
+                align-items: stretch;
+            }
+            .qd-stage.is-phone-landscape .qd-question-card {
+                min-height: 0;
+                height: 100%;
+                padding: 32px 12px 12px;
+            }
+            .qd-stage.is-phone-landscape .qd-answers-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 7px;
+            }
+            .qd-stage.is-phone-landscape .qd-answer-btn {
+                min-height: 54px;
+                padding: 8px 8px 8px 26px;
+                font-size: 0.76rem;
+                line-height: 1.25;
+            }
+            .qd-stage.is-phone-landscape .qd-arena-top { padding: 6px 12px 4px; }
+
+            /* 3. Schmale Smartphones Hochformat (<= 560px) */
+            @media screen and (max-width: 560px) {
+                .qd-stage:not(.is-fullscreen) {
+                    border-radius: 14px;
+                    border-width: 1.5px;
+                }
+                .qd-input,
+                .qd-select {
+                    font-size: 16px !important; /* Verhindert iOS Safari Auto-Zoom */
+                }
+                .qd-challenge-form-row .qd-3d-btn,
+                .qd-bot-row .qd-3d-btn {
+                    width: 100%;
+                }
+                .qd-stage:not(.is-phone-landscape) .qd-answers-grid {
+                    grid-template-columns: 1fr;
+                    gap: 8px;
+                }
+                .qd-stage:not(.is-phone-landscape) .qd-answer-btn {
+                    min-height: 54px;
+                    padding: 10px 12px 10px 32px;
+                    text-align: left;
+                    justify-content: flex-start;
+                    font-size: 0.84rem;
+                }
+                .qd-round-row {
+                    grid-template-columns: auto 1fr auto;
+                    gap: 6px;
+                    padding: 8px 8px;
+                }
+                .qd-tiles-group { gap: 4px; }
+                .qd-tile { width: 24px; height: 20px; border-radius: 5px; }
+                .qd-match-row {
+                    flex-wrap: wrap;
+                    gap: 8px;
+                }
+                .qd-match-row-right {
+                    width: 100%;
+                    justify-content: space-between;
+                    padding-top: 6px;
+                    border-top: 1px solid rgba(255, 255, 255, 0.12);
+                }
+            }
+
+            /* 4. Tablet & Mobile <= 1024px: Stage füllt 100% der freien Flex-Höhe */
+            @media screen and (max-width: 1024px) {
+                .qd-stage:not(.is-fullscreen) {
+                    max-width: 100%;
+                    height: 100%;
+                    max-height: 100%;
+                    flex: 1 1 auto;
+                }
             }
 
             /* Keyframes */
@@ -1506,18 +1819,15 @@
                 from { opacity: 0; transform: translateY(8px); }
                 to   { opacity: 1; transform: translateY(0); }
             }
-
             @keyframes qdWheelPop {
                 from { opacity: 0; transform: scale(0.86) rotate(-14deg); }
                 to   { opacity: 1; transform: scale(1) rotate(0deg); }
             }
-
             @keyframes qdPopHit {
                 0%   { transform: scale(1); }
                 45%  { transform: scale(1.035); }
                 100% { transform: scale(1); }
             }
-
             @keyframes qdShakeMiss {
                 0%, 100% { transform: translateX(0); }
                 20% { transform: translateX(-6px); }
@@ -1525,58 +1835,136 @@
                 60% { transform: translateX(-4px); }
                 80% { transform: translateX(4px); }
             }
-
             @keyframes qdTimerPulse {
                 from { box-shadow: inset 0 3px 6px rgba(0,0,0,0.4), 0 0 0 rgba(239,68,68,0.3); }
                 to   { box-shadow: inset 0 3px 6px rgba(0,0,0,0.4), 0 0 16px rgba(239,68,68,0.85); }
             }
-
-            /* Responsive Mobile / Tablet */
-            @media screen and (max-width: 640px) {
-                .qd-stage {
-                    border-radius: 16px;
-                    min-height: 540px;
-                }
-                .qd-body {
-                    padding: 14px 12px 18px 12px;
-                    gap: 12px;
-                }
-                .qd-answers-grid {
-                    grid-template-columns: 1fr;
-                    gap: 9px;
-                }
-                .qd-answer-btn {
-                    min-height: 66px;
-                    padding: 12px 14px 12px 34px;
-                    font-size: 0.85rem;
-                    text-align: left;
-                    justify-content: flex-start;
-                }
-                .qd-tile {
-                    width: 28px;
-                    height: 22px;
-                    font-size: 0.7rem;
-                }
-                .qd-round-row {
-                    grid-template-columns: auto 1fr auto;
-                    gap: 8px;
-                    padding: 10px 10px;
-                }
-                .qd-avatar-lg {
-                    width: 56px;
-                    height: 56px;
-                    font-size: 1.75rem;
-                }
-                .qd-question-card {
-                    padding: 42px 16px 22px 16px;
-                    min-height: 150px;
-                }
-                .qd-match-row {
-                    flex-wrap: wrap;
-                }
-            }
         `;
         document.head.appendChild(style);
+    }
+
+    // ========================================================================
+    // 0b. ADAPTIVE MULTI-DEVICE VIEWPORT ENGINE (PC, LAPTOP, TABLET, SMARTPHONE)
+    // ========================================================================
+
+    function syncBodyDuelActiveClass() {
+        const visible = isDuelViewVisible();
+        document.body.classList.toggle('mc-duel-active', Boolean(visible));
+        if (!visible) {
+            if (state.isFullscreen) {
+                state.isFullscreen = false;
+                document.querySelector('#duel-view .qd-stage')?.classList.remove('is-fullscreen');
+            }
+            stopQuestionTimer();
+        }
+    }
+
+    function syncDuelViewportMetrics() {
+        syncBodyDuelActiveClass();
+        const viewEl = document.getElementById('duel-view');
+        const stage = viewEl ? viewEl.querySelector('.qd-stage') : null;
+        if (!viewEl || !stage || !isDuelViewVisible()) return;
+
+        const vv = window.visualViewport;
+        const vpW = vv ? vv.width : window.innerWidth;
+        const vpH = vv ? vv.height : window.innerHeight;
+        const isDesktop = vpW > 1024;
+
+        let availW;
+        let availH;
+
+        if (state.isFullscreen) {
+            availW = vpW;
+            availH = vpH;
+        } else if (isDesktop) {
+            const rect = viewEl.getBoundingClientRect();
+            const topOffset = Math.max(60, rect.top || 80);
+            availH = Math.max(460, Math.floor(vpH - topOffset - 18));
+            availW = Math.max(320, Math.floor(viewEl.clientWidth || (vpW - 300)));
+            stage.style.setProperty('--qd-stage-h', `${availH}px`);
+        } else {
+            // Auf Tablet & Mobile übernimmt flex: 1 + height: 100% die volle Bildschirmhöhe
+            stage.style.removeProperty('--qd-stage-h');
+            const stageRect = stage.getBoundingClientRect();
+            availW = Math.max(280, Math.floor(stageRect.width || vpW - 12));
+            availH = Math.max(320, Math.floor(stageRect.height || (vpH - 56)));
+        }
+
+        // Layout-Klassen nach echter Stage-Größe setzen (funktioniert auch bei geöffneten/geschlossenen Sidebars!)
+        const isPhoneLandscape = availH < 500 && availW > availH;
+        const isCompactHeight = !isPhoneLandscape && availH < 660;
+        const isWideDesktop = availW >= 820 && availH >= 520;
+
+        stage.classList.toggle('is-fullscreen', state.isFullscreen);
+        stage.classList.toggle('is-phone-landscape', isPhoneLandscape);
+        stage.classList.toggle('is-compact-height', isCompactHeight);
+        stage.classList.toggle('is-wide-desktop', isWideDesktop);
+
+        // Exakte Größe des SVG-Kategorierads berechnen, damit es niemals überläuft
+        let wheelMax;
+        if (isPhoneLandscape) {
+            wheelMax = Math.min(availH - 72, availW * 0.46, 300);
+        } else {
+            const reservedHeaderH = isCompactHeight ? 155 : 195;
+            wheelMax = Math.min(availW - 44, availH - reservedHeaderH, 380);
+        }
+        const wheelPx = Math.max(176, Math.floor(wheelMax));
+        stage.style.setProperty('--qd-wheel-size', `${wheelPx}px`);
+    }
+
+    function scheduleDuelViewportSync() {
+        if (state.viewportRafId) cancelAnimationFrame(state.viewportRafId);
+        state.viewportRafId = requestAnimationFrame(() => {
+            state.viewportRafId = null;
+            syncDuelViewportMetrics();
+        });
+    }
+
+    function toggleDuelFullscreen() {
+        state.isFullscreen = !state.isFullscreen;
+        playDuelSound('pick');
+        if (typeof window.triggerHaptic === 'function') window.triggerHaptic(6);
+
+        const btn = document.getElementById('qd-fullscreen-toggle-btn');
+        if (btn) {
+            btn.textContent = state.isFullscreen ? '⤡' : '⛶';
+            btn.title = state.isFullscreen ? 'Vollbild verlassen (ESC)' : 'Vollbildmodus';
+        }
+        syncDuelViewportMetrics();
+        requestAnimationFrame(syncDuelViewportMetrics);
+    }
+
+    function bindViewportObservers() {
+        if (state.viewportBound) return;
+        state.viewportBound = true;
+
+        window.addEventListener('resize', scheduleDuelViewportSync, { passive: true });
+        window.addEventListener('orientationchange', () => {
+            setTimeout(scheduleDuelViewportSync, 80);
+        }, { passive: true });
+
+        if (window.visualViewport) {
+            window.visualViewport.addEventListener('resize', scheduleDuelViewportSync, { passive: true });
+        }
+
+        const viewEl = document.getElementById('duel-view');
+        if (viewEl && typeof ResizeObserver !== 'undefined' && !state.resizeObserver) {
+            state.resizeObserver = new ResizeObserver(scheduleDuelViewportSync);
+            state.resizeObserver.observe(viewEl);
+        }
+
+        if (viewEl && typeof MutationObserver !== 'undefined' && !state.viewVisibilityObserver) {
+            state.viewVisibilityObserver = new MutationObserver(() => {
+                syncBodyDuelActiveClass();
+                if (isDuelViewVisible()) {
+                    scheduleDuelViewportSync();
+                }
+            });
+            state.viewVisibilityObserver.observe(viewEl, {
+                attributes: true,
+                attributeFilter: ['class', 'style']
+            });
+        }
     }
 
     // ========================================================================
@@ -1651,6 +2039,12 @@
             if (!isDuelViewVisible()) return;
             if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
 
+            if (e.code === 'Escape' && state.isFullscreen) {
+                e.preventDefault();
+                toggleDuelFullscreen();
+                return;
+            }
+
             if (state.viewMode === 'playing_round') {
                 if (!state.questionLocked) {
                     const keyMap = {
@@ -1676,6 +2070,7 @@
 
     async function init() {
         ensureDomStructure();
+        bindViewportObservers();
         setupKeyboardShortcuts();
         await resolveCurrentUserEmail();
         await loadMatches();
@@ -1698,6 +2093,8 @@
     async function openView() {
         stopQuestionTimer();
         ensureDomStructure();
+        bindViewportObservers();
+        syncBodyDuelActiveClass();
         await resolveCurrentUserEmail();
         await loadMatches();
         state.viewMode = 'lobby';
@@ -2468,6 +2865,10 @@
             document.getElementById('duel-next-q-btn')?.addEventListener('click', () => {
                 advanceToNextQuestionOrFinishRound();
             });
+
+            requestAnimationFrame(() => {
+                fbBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            });
         }
     }
 
@@ -2813,6 +3214,8 @@
             container.innerHTML = renderPlayingQuestionHTML();
             bindPlayingQuestionEvents();
         }
+        syncDuelViewportMetrics();
+        requestAnimationFrame(syncDuelViewportMetrics);
     }
 
     function renderNavbarHTML({ showBack = false, backId = '', showSync = true, syncId = 'qd-nav-sync-btn' } = {}) {
@@ -2829,6 +3232,9 @@
                 <div class="qd-nav-right-group">
                     <button type="button" class="qd-nav-btn" id="qd-sound-toggle-btn" title="${state.soundEnabled ? 'Ton ausschalten' : 'Ton einschalten'}" aria-label="Ton umschalten">
                         ${state.soundEnabled ? '🔊' : '🔇'}
+                    </button>
+                    <button type="button" class="qd-nav-btn" id="qd-fullscreen-toggle-btn" title="${state.isFullscreen ? 'Vollbild verlassen (ESC)' : 'Vollbildmodus'}" aria-label="Vollbild umschalten">
+                        ${state.isFullscreen ? '⤡' : '⛶'}
                     </button>
                     ${showSync ? `
                         <button type="button" class="qd-nav-btn" id="${escapeHtml(syncId)}" title="Spielstände synchronisieren" aria-label="Synchronisieren">
@@ -2866,99 +3272,105 @@
                         </div>
                     ` : ''}
 
-                    <!-- NEUES SPIEL STARTEN -->
-                    <div class="qd-lobby-card">
-                        <div class="qd-section-title">
-                            <span>⚔️ Neues Spiel starten</span>
-                        </div>
+                    <div class="qd-lobby-grid">
+                        <div class="qd-lobby-col-setup">
+                            <!-- NEUES SPIEL STARTEN -->
+                            <div class="qd-lobby-card">
+                                <div class="qd-section-title">
+                                    <span>⚔️ Neues Spiel starten</span>
+                                </div>
 
-                        <div class="qd-challenge-form-row">
-                            <div class="qd-input-wrap">
-                                <span class="qd-input-icon">✉️</span>
-                                <input type="email"
-                                       id="duel-friend-email-input"
-                                       class="qd-input"
-                                       placeholder="E-Mail-Adresse deines Freundes..."
-                                       value="${escapeHtml(state.searchQueryEmail)}"
-                                       autocomplete="email" />
-                            </div>
-                            <button type="button" id="duel-start-friend-btn" class="qd-3d-btn is-green">
-                                ⚔️ Herausfordern
-                            </button>
-                        </div>
-
-                        <div class="qd-bot-row">
-                            <select id="duel-bot-select" class="qd-select" aria-label="Klinik-Bot Schwierigkeit wählen">
-                                ${Object.values(BOT_PROFILES).map(b => `
-                                    <option value="${escapeHtml(b.email)}" ${state.selectedBotEmail === b.email ? 'selected' : ''}>
-                                        ${escapeHtml(b.avatar + ' ' + b.name + ' (' + b.role + ')')}
-                                    </option>
-                                `).join('')}
-                            </select>
-                            <button type="button" id="duel-start-bot-btn" class="qd-3d-btn is-blue">
-                                🤖 Bot-Duell
-                            </button>
-                        </div>
-
-                        ${recentOpponents.length > 0 ? `
-                            <div class="qd-recent-chips">
-                                <span style="font-size:0.72rem; font-weight:800; color:#bae6fd;">Letzte Gegner:</span>
-                                ${recentOpponents.map(mail => `
-                                    <button type="button" class="qd-quick-chip" data-opp-email="${escapeHtml(mail)}">
-                                        + ${escapeHtml(formatPlayerDisplayName(mail))}
+                                <div class="qd-challenge-form-row">
+                                    <div class="qd-input-wrap">
+                                        <span class="qd-input-icon">✉️</span>
+                                        <input type="email"
+                                               id="duel-friend-email-input"
+                                               class="qd-input"
+                                               placeholder="E-Mail-Adresse deines Freundes..."
+                                               value="${escapeHtml(state.searchQueryEmail)}"
+                                               autocomplete="email" />
+                                    </div>
+                                    <button type="button" id="duel-start-friend-btn" class="qd-3d-btn is-green">
+                                        ⚔️ Herausfordern
                                     </button>
-                                `).join('')}
-                            </div>
-                        ` : ''}
+                                </div>
 
-                        ${state.statusMessage ? `
-                            <div class="qd-alert ${state.statusMessage.type === 'error' ? '' : 'info'}">
-                                ${escapeHtml(state.statusMessage.text)}
+                                <div class="qd-bot-row">
+                                    <select id="duel-bot-select" class="qd-select" aria-label="Klinik-Bot Schwierigkeit wählen">
+                                        ${Object.values(BOT_PROFILES).map(b => `
+                                            <option value="${escapeHtml(b.email)}" ${state.selectedBotEmail === b.email ? 'selected' : ''}>
+                                                ${escapeHtml(b.avatar + ' ' + b.name + ' (' + b.role + ')')}
+                                            </option>
+                                        `).join('')}
+                                    </select>
+                                    <button type="button" id="duel-start-bot-btn" class="qd-3d-btn is-blue">
+                                        🤖 Bot-Duell
+                                    </button>
+                                </div>
+
+                                ${recentOpponents.length > 0 ? `
+                                    <div class="qd-recent-chips">
+                                        <span style="font-size:0.72rem; font-weight:800; color:#bae6fd;">Letzte Gegner:</span>
+                                        ${recentOpponents.map(mail => `
+                                            <button type="button" class="qd-quick-chip" data-opp-email="${escapeHtml(mail)}">
+                                                + ${escapeHtml(formatPlayerDisplayName(mail))}
+                                            </button>
+                                        `).join('')}
+                                    </div>
+                                ` : ''}
+
+                                ${state.statusMessage ? `
+                                    <div class="qd-alert ${state.statusMessage.type === 'error' ? '' : 'info'}">
+                                        ${escapeHtml(state.statusMessage.text)}
+                                    </div>
+                                ` : ''}
                             </div>
-                        ` : ''}
+                        </div>
+
+                        <div class="qd-lobby-col-matches">
+                            <!-- DU BIST DRAN -->
+                            ${myTurnMatches.length > 0 ? `
+                                <div class="qd-lobby-card">
+                                    <div class="qd-section-title">
+                                        <span>🟢 Du bist dran (${myTurnMatches.length})</span>
+                                    </div>
+                                    <div class="qd-match-list">
+                                        ${myTurnMatches.map(m => renderMatchRowHTML(m)).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+
+                            <!-- WARTE AUF GEGNER / LEERZUSTAND -->
+                            <div class="qd-lobby-card">
+                                <div class="qd-section-title">
+                                    <span>⏳ ${myTurnMatches.length > 0 ? `Warte auf Gegner (${waitingMatches.length})` : `Aktive Spiele (${activeMatches.length})`}</span>
+                                </div>
+                                ${(myTurnMatches.length > 0 ? waitingMatches : activeMatches).length === 0 ? `
+                                    <div class="qd-empty-box">
+                                        ${myTurnMatches.length > 0
+                                            ? 'Alle offenen Züge liegen aktuell bei dir!'
+                                            : 'Noch kein laufendes Klinikduell. Fordere links einen Freund per E-Mail heraus oder starte sofort ein Bot-Duell!'}
+                                    </div>
+                                ` : `
+                                    <div class="qd-match-list">
+                                        ${(myTurnMatches.length > 0 ? waitingMatches : activeMatches).map(m => renderMatchRowHTML(m)).join('')}
+                                    </div>
+                                `}
+                            </div>
+
+                            <!-- BEENDETE SPIELE -->
+                            ${finishedMatches.length > 0 ? `
+                                <div class="qd-lobby-card">
+                                    <div class="qd-section-title">
+                                        <span>🏆 Beendete Spiele (${finishedMatches.length})</span>
+                                    </div>
+                                    <div class="qd-match-list">
+                                        ${finishedMatches.slice(0, 8).map(m => renderMatchRowHTML(m)).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                        </div>
                     </div>
-
-                    <!-- DU BIST DRAN -->
-                    ${myTurnMatches.length > 0 ? `
-                        <div class="qd-lobby-card">
-                            <div class="qd-section-title">
-                                <span>🟢 Du bist dran (${myTurnMatches.length})</span>
-                            </div>
-                            <div class="qd-match-list">
-                                ${myTurnMatches.map(m => renderMatchRowHTML(m)).join('')}
-                            </div>
-                        </div>
-                    ` : ''}
-
-                    <!-- WARTE AUF GEGNER / LEERZUSTAND -->
-                    <div class="qd-lobby-card">
-                        <div class="qd-section-title">
-                            <span>⏳ ${myTurnMatches.length > 0 ? `Warte auf Gegner (${waitingMatches.length})` : `Aktive Spiele (${activeMatches.length})`}</span>
-                        </div>
-                        ${(myTurnMatches.length > 0 ? waitingMatches : activeMatches).length === 0 ? `
-                            <div class="qd-empty-box">
-                                ${myTurnMatches.length > 0
-                                    ? 'Alle offenen Züge liegen aktuell bei dir!'
-                                    : 'Noch kein laufendes Klinikduell. Fordere oben einen Freund per E-Mail heraus oder starte sofort ein Bot-Duell!'}
-                            </div>
-                        ` : `
-                            <div class="qd-match-list">
-                                ${(myTurnMatches.length > 0 ? waitingMatches : activeMatches).map(m => renderMatchRowHTML(m)).join('')}
-                            </div>
-                        `}
-                    </div>
-
-                    <!-- BEENDETE SPIELE -->
-                    ${finishedMatches.length > 0 ? `
-                        <div class="qd-lobby-card">
-                            <div class="qd-section-title">
-                                <span>🏆 Beendete Spiele (${finishedMatches.length})</span>
-                            </div>
-                            <div class="qd-match-list">
-                                ${finishedMatches.slice(0, 8).map(m => renderMatchRowHTML(m)).join('')}
-                            </div>
-                        </div>
-                    ` : ''}
                 </div>
             </div>
         `;
@@ -3081,6 +3493,7 @@
                 ${renderNavbarHTML({ showBack: true, backId: 'duel-back-lobby-btn', showSync: true, syncId: 'duel-sync-match-btn' })}
 
                 <div class="qd-body">
+                    <div class="qd-overview-inner">
                     ${state.statusMessage ? `
                         <div class="qd-alert ${state.statusMessage.type === 'error' ? '' : 'info'}">
                             ${escapeHtml(state.statusMessage.text)}
@@ -3134,6 +3547,7 @@
                                 <span style="font-size:0.74rem; opacity:0.85;">Tippe auf eine deiner gespielten Runden für die Nachbesprechung.</span>
                             </div>
                         `)}
+                    </div>
                     </div>
                 </div>
             </div>
@@ -3226,9 +3640,11 @@
 
                 <div class="qd-body">
                     <div class="qd-wheel-screen">
-                        <div class="qd-wheel-kicker">Wähle Kategorie gegen</div>
-                        <div class="qd-wheel-opponent">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
-                        <div class="qd-wheel-subpill">Runde ${rNum} von 5 · 3 Fragen</div>
+                        <div class="qd-wheel-header">
+                            <div class="qd-wheel-kicker">Wähle Kategorie gegen</div>
+                            <div class="qd-wheel-opponent">${escapeHtml(formatPlayerDisplayName(oppEmail))}</div>
+                            <div class="qd-wheel-subpill">Runde ${rNum} von 5 · 3 Fragen</div>
+                        </div>
 
                         <div class="qd-wheel-bezel">
                             ${buildCategoryPieWheelSvg(options)}
@@ -3250,49 +3666,58 @@
 
         return `
             <div class="qd-stage">
-                <!-- OBEN: 3 PROGRESS-KACHELN + RUNDE GEGEN GEGNER (WIE LINKER SCREENSHOT) -->
+                <!-- OBEN: 3 PROGRESS-KACHELN + RUNDE GEGEN GEGNER + VOLLBILD -->
                 <div class="qd-arena-top">
                     <div class="qd-tiles-group" id="qd-live-progress-tiles">
                         ${renderLiveArenaTilesHTML()}
                     </div>
-                    <div class="qd-arena-round-label">
-                        Runde ${state.activeRoundNum} gegen ${escapeHtml(formatPlayerDisplayName(oppEmail))}
+                    <div class="qd-arena-top-right">
+                        <div class="qd-arena-round-label">
+                            Runde ${state.activeRoundNum} gegen ${escapeHtml(formatPlayerDisplayName(oppEmail))}
+                        </div>
+                        <button type="button" class="qd-nav-btn" id="qd-fullscreen-toggle-btn" title="${state.isFullscreen ? 'Vollbild verlassen (ESC)' : 'Vollbildmodus'}" aria-label="Vollbild umschalten">
+                            ${state.isFullscreen ? '⤡' : '⛶'}
+                        </button>
                     </div>
                 </div>
 
                 <div class="qd-body" style="padding-top:10px;">
-                    <!-- WEISSE FRAGENKARTE MIT FARBIGEM KATEGORIE-RIBBON -->
-                    <div class="qd-question-card">
-                        <div class="qd-cat-ribbon" style="background:${ribbonBg};">
-                            ${escapeHtml(q.category)}
+                    <div class="qd-arena-layout">
+                        <div class="qd-arena-primary">
+                            <!-- WEISSE FRAGENKARTE MIT FARBIGEM KATEGORIE-RIBBON -->
+                            <div class="qd-question-card">
+                                <div class="qd-cat-ribbon" style="background:${ribbonBg};">
+                                    ${escapeHtml(q.category)}
+                                </div>
+                                <div class="qd-question-stem">${escapeHtml(q.question)}</div>
+                                <div class="qd-question-watermark" aria-hidden="true">Klinikduell</div>
+                            </div>
+
+                            <!-- 2x2 ANTHRAZIT ANTWORT-KACHELN -->
+                            <div class="qd-answers-grid">
+                                ${q.options.map((optText, idx) => `
+                                    <button type="button"
+                                            class="qd-answer-btn"
+                                            data-opt-idx="${idx}"
+                                            title="Tastatur: ${idx + 1} oder ${String.fromCharCode(65 + idx)}">
+                                        <span class="qd-answer-key">${String.fromCharCode(65 + idx)}</span>
+                                        <span>${escapeHtml(optText)}</span>
+                                    </button>
+                                `).join('')}
+                            </div>
                         </div>
-                        <div class="qd-question-stem">${escapeHtml(q.question)}</div>
-                        <div class="qd-question-watermark" aria-hidden="true">Klinikduell</div>
-                    </div>
 
-                    <!-- 2x2 ANTHRAZIT ANTWORT-KACHELN -->
-                    <div class="qd-answers-grid">
-                        ${q.options.map((optText, idx) => `
-                            <button type="button"
-                                    class="qd-answer-btn"
-                                    data-opt-idx="${idx}"
-                                    title="Tastatur: ${idx + 1} oder ${String.fromCharCode(65 + idx)}">
-                                <span class="qd-answer-key">${String.fromCharCode(65 + idx)}</span>
-                                <span>${escapeHtml(optText)}</span>
-                            </button>
-                        `).join('')}
-                    </div>
-
-                    <!-- DICKER GRÜNER QUIZ-DUELL TIMERBALKEN UNTEN -->
-                    <div class="qd-timer-wrap">
-                        <div class="qd-timer-track" id="qd-timer-track">
-                            <div class="qd-timer-fill" id="duel-timer-bar-fill"></div>
+                        <!-- DICKER GRÜNER QUIZ-DUELL TIMERBALKEN UNTEN -->
+                        <div class="qd-timer-wrap">
+                            <div class="qd-timer-track" id="qd-timer-track">
+                                <div class="qd-timer-fill" id="duel-timer-bar-fill"></div>
+                            </div>
+                            <div class="qd-timer-seconds" id="duel-timer-seconds-text">20.0s</div>
                         </div>
-                        <div class="qd-timer-seconds" id="duel-timer-seconds-text">20.0s</div>
-                    </div>
 
-                    <!-- SOFORT-FEEDBACK & ERKLÄRUNG -->
-                    <div id="duel-instant-feedback" class="qd-feedback-card" style="display:none;"></div>
+                        <!-- SOFORT-FEEDBACK & ERKLÄRUNG -->
+                        <div id="duel-instant-feedback" class="qd-feedback-card" style="display:none;"></div>
+                    </div>
                 </div>
             </div>
         `;
@@ -3305,6 +3730,9 @@
     function bindCommonNavbarEvents() {
         document.getElementById('qd-sound-toggle-btn')?.addEventListener('click', () => {
             toggleSoundSetting();
+        });
+        document.getElementById('qd-fullscreen-toggle-btn')?.addEventListener('click', () => {
+            toggleDuelFullscreen();
         });
     }
 
@@ -3448,6 +3876,9 @@
     }
 
     function bindPlayingQuestionEvents() {
+        document.getElementById('qd-fullscreen-toggle-btn')?.addEventListener('click', () => {
+            toggleDuelFullscreen();
+        });
         document.querySelectorAll('.qd-answer-btn[data-opt-idx]').forEach(btn => {
             btn.addEventListener('click', () => {
                 const idx = Number(btn.getAttribute('data-opt-idx'));
@@ -3458,7 +3889,8 @@
 
     window.DuelModule = {
         init,
-        openView
+        openView,
+        syncViewport: syncDuelViewportMetrics
     };
 
     if (document.readyState === 'loading') {
