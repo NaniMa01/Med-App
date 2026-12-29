@@ -1,3 +1,5 @@
+index-profilbild.html
+100 %
 <!DOCTYPE html>
 <html lang="de">
 <head>
@@ -685,6 +687,31 @@
 
                     <div class="forge-divider" style="margin: 24px 0;"></div>
 
+                    <div class="settings-section" id="profile-avatar-settings-section" style="margin-bottom: 24px;">
+                        <div class="forge-label" style="margin-bottom: 10px; color: var(--accent-blue);">Profilbild & Avatar</div>
+                        <div class="mc-settings-avatar-card">
+                            <div class="mc-settings-avatar-circle" id="settings-avatar-preview" onclick="window.ProfileAvatarManager?.openModal()" title="Profilbild hinzufügen oder ändern" role="button" tabindex="0">
+                                <span>👨‍⚕️</span>
+                            </div>
+                            <div class="mc-settings-avatar-info">
+                                <div class="mc-settings-avatar-title">Dein persönliches Profilbild</div>
+                                <div class="mc-settings-avatar-sub" id="settings-avatar-status">
+                                    Lade ein eigenes Foto hoch oder wähle ein medizinisches Emoji als Profilbild.
+                                </div>
+                                <div class="mc-settings-avatar-actions">
+                                    <button type="button" class="action-btn btn-sm" onclick="window.ProfileAvatarManager?.openModal()">
+                                        📷 Profilbild hinzufügen / ändern
+                                    </button>
+                                    <button type="button" class="action-btn secondary btn-sm" id="settings-avatar-remove-btn" onclick="window.ProfileAvatarManager?.confirmRemoveAvatar()" style="display: none; color: var(--error);">
+                                        🗑️ Entfernen
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="forge-divider" style="margin: 24px 0;"></div>
+
                     <div class="settings-section">
                         <div class="forge-label" style="margin-bottom: 12px;">Farbschema (UI-Theme)</div>
                         <div class="theme-selector-grid" id="theme-selector-grid">
@@ -858,7 +885,7 @@
                     <circle class="bento-ring-track" cx="68" cy="68" r="48" stroke-width="4" fill="none" opacity="0.6"></circle>
                     <circle class="bento-ring-fill-secondary" id="bento-ring-inner" cx="68" cy="68" r="48" stroke-width="4" fill="none" stroke-dasharray="301.6" stroke-dashoffset="301.6" stroke-linecap="round"></circle>
                 </svg>
-                <div class="bento-avatar-center">
+                <div class="bento-avatar-center mc-avatar-editable" id="bento-main-avatar" title="Profilbild hinzufügen oder ändern">
                     <span class="bento-avatar-emoji">👨‍⚕️</span>
                 </div>
                 <span class="bento-ring-pct-badge" id="bento-ring-pct-badge">0%</span>
@@ -926,8 +953,10 @@
     <script src="js/auth.js"></script>
     <script src="js/gamification.js"></script>
     <script src="js/app.js"></script>
+    <script src="js/profile-avatar.js"></script>
     <script src="js/cornell.js"></script>
     <script src="js/case-editor.js"></script>
     <script src="js/osce.js"></script>
 </body>
 </html>
+"index-profilbild.html" wird angezeigt.
